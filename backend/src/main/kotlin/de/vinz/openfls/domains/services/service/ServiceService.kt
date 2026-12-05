@@ -18,9 +18,16 @@ import de.vinz.openfls.domains.permissions.service.AccessService
 import de.vinz.openfls.domains.permissions.service.PermissionService
 import de.vinz.openfls.domains.services.dto.AssistancePlanServiceMinutesDto
 import de.vinz.openfls.domains.services.dto.ClientLatestServiceResponse
+import de.vinz.openfls.domains.services.dto.ClientGoalUsageDto
+import de.vinz.openfls.domains.services.dto.ClientServiceMinutesDto
+import de.vinz.openfls.domains.services.dto.ClientTeamMemberDto
 import de.vinz.openfls.domains.services.dto.ClientServicesByDateResponse
+import de.vinz.openfls.domains.services.dto.ClientWeeklyMinutesResponse
 import de.vinz.openfls.domains.services.dto.ContingentEvaluationServiceDto
 import de.vinz.openfls.domains.services.dto.IdReferenceRequest
+import de.vinz.openfls.domains.services.dto.InstitutionClientLastServiceDto
+import de.vinz.openfls.domains.services.dto.InstitutionEmployeeLastServiceDto
+import de.vinz.openfls.domains.services.dto.InstitutionLatestServiceResponse
 import de.vinz.openfls.domains.services.dto.ServiceCalendarDto
 import de.vinz.openfls.domains.services.dto.ServiceCreateRequest
 import de.vinz.openfls.domains.services.dto.ServiceCreateResult
@@ -36,8 +43,10 @@ import de.vinz.openfls.domains.services.repository.ServiceRepository
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.transaction.annotation.Transactional
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import java.time.LocalDateTime
 
 @org.springframework.stereotype.Service
@@ -274,6 +283,15 @@ class ServiceService(
         return serviceRepository.countByClientId(clientId)
     }
 
+    /** Alle Leistungen (nicht nur die sichtbaren), die dem Ziel zugeordnet sind. */
+    @Transactional(readOnly = true)
+    fun countServicesByGoalId(goalId: Long): Long = serviceRepository.countByGoalId(goalId)
+
+    /** Leistungen des Hilfeplans, die vor `start` oder nach `end` (einschließlich Endtag) beginnen. */
+    @Transactional(readOnly = true)
+    fun countServicesByAssistancePlanIdOutsidePeriod(assistancePlanId: Long, start: java.time.LocalDate, end: java.time.LocalDate): Long =
+        serviceRepository.countByAssistancePlanIdOutsidePeriod(assistancePlanId, start.atStartOfDay(), end.plusDays(1).atStartOfDay())
+
     @Transactional(readOnly = true)
     fun countServicesByAssistancePlanId(assistancePlanId: Long): Long {
         return serviceRepository.countByAssistancePlanId(assistancePlanId)
@@ -302,6 +320,112 @@ class ServiceService(
             pageable = PageRequest.of(0, limit)
         )
     }
+
+    /**
+     * Documented minutes per calendar week (Monday start) for the last [weeks] completed weeks,
+     * oldest first; weeks without entries are included with 0. The running week is left out so it
+     * does not look like a gap. Same visibility rule as [getLatestServicesByClientId].
+     */
+    @Transactional(readOnly = true)
+    fun getWeeklyMinutesByClientId(
+        clientId: Long,
+        employeeId: Long,
+        readableInstitutionIds: List<Long>,
+        isAdmin: Boolean,
+        weeks: Int,
+        today: LocalDate
+    ): List<ClientWeeklyMinutesResponse> {
+        if (weeks <= 0) {
+            return emptyList()
+        }
+        val currentWeekStart = mondayOf(today)
+        val firstWeekStart = currentWeekStart.minusWeeks(weeks.toLong())
+        val rows = serviceRepository.findMinutesByClientIdAndStartBetween(
+            clientId = clientId,
+            employeeId = employeeId,
+            readableInstitutionIds = readableInstitutionIds.ifEmpty { listOf(-1L) },
+            isAdmin = isAdmin,
+            from = firstWeekStart.atStartOfDay(),
+            until = currentWeekStart.atStartOfDay()
+        )
+
+        return weeklyMinutesOf(rows, firstWeekStart, weeks)
+    }
+
+    /**
+     * Documented minutes of a whole institution per calendar week, same shape and week rules as
+     * [getWeeklyMinutesByClientId]. Only for callers that already checked the leadership of the institution.
+     */
+    @Transactional(readOnly = true)
+    fun getWeeklyMinutesByInstitutionId(institutionId: Long, weeks: Int, today: LocalDate): List<ClientWeeklyMinutesResponse> {
+        if (weeks <= 0) {
+            return emptyList()
+        }
+        val currentWeekStart = mondayOf(today)
+        val firstWeekStart = currentWeekStart.minusWeeks(weeks.toLong())
+        val rows = serviceRepository.findMinutesByInstitutionIdAndStartBetween(
+            institutionId = institutionId,
+            from = firstWeekStart.atStartOfDay(),
+            until = currentWeekStart.atStartOfDay()
+        )
+
+        return weeklyMinutesOf(rows, firstWeekStart, weeks)
+    }
+
+    private fun weeklyMinutesOf(rows: List<ClientServiceMinutesDto>, firstWeekStart: LocalDate, weeks: Int): List<ClientWeeklyMinutesResponse> {
+        val minutesByWeek = rows.groupBy { mondayOf(it.start.toLocalDate()) }
+            .mapValues { (_, weekRows) -> weekRows.sumOf { it.minutes } }
+
+        return (0 until weeks).map { index ->
+            val weekStart = firstWeekStart.plusWeeks(index.toLong())
+            ClientWeeklyMinutesResponse(weekStart, minutesByWeek[weekStart] ?: 0)
+        }
+    }
+
+    /** Beginn der letzten Leistung je Klient:in des Bereichs; Klient:innen ohne Leistung fehlen. */
+    @Transactional(readOnly = true)
+    fun getLastServiceStartsByClientInstitutionId(institutionId: Long): List<InstitutionClientLastServiceDto> =
+        serviceRepository.findLastStartsPerClientByClientInstitutionId(institutionId)
+
+    /** Beginn der letzten im Bereich dokumentierten Leistung je Fachkraft. */
+    @Transactional(readOnly = true)
+    fun getLastServiceStartsByInstitutionId(institutionId: Long): List<InstitutionEmployeeLastServiceDto> =
+        serviceRepository.findLastStartsPerEmployeeByInstitutionId(institutionId)
+
+    /** Letzte Leistungen eines Bereichs ohne Inhalt, nur für Aufrufer, die die Leitung des Bereichs geprüft haben. */
+    @Transactional(readOnly = true)
+    fun getLatestServicesByInstitutionId(institutionId: Long, limit: Int): List<InstitutionLatestServiceResponse> {
+        if (limit <= 0) {
+            return emptyList()
+        }
+        return serviceRepository.findLatestByInstitutionId(institutionId, PageRequest.of(0, limit))
+    }
+
+    @Transactional(readOnly = true)
+    fun countServicesOutsideAssistancePlanPeriodByInstitutionId(institutionId: Long): Long =
+        serviceRepository.countOutsideAssistancePlanPeriodByInstitutionId(institutionId)
+
+    @Transactional(readOnly = true)
+    fun getTeamByAssistancePlanId(assistancePlanId: Long, employeeId: Long, readableInstitutionIds: List<Long>, isAdmin: Boolean): List<ClientTeamMemberDto> =
+        serviceRepository.findTeamByAssistancePlanId(assistancePlanId, employeeId, readableInstitutionIds.ifEmpty { listOf(-1L) }, isAdmin)
+
+    @Transactional(readOnly = true)
+    fun getGoalUsageByAssistancePlanId(assistancePlanId: Long, employeeId: Long, readableInstitutionIds: List<Long>, isAdmin: Boolean): List<ClientGoalUsageDto> =
+        serviceRepository.findGoalUsageByAssistancePlanId(assistancePlanId, employeeId, readableInstitutionIds.ifEmpty { listOf(-1L) }, isAdmin)
+
+    @Transactional(readOnly = true)
+    fun countVisibleServicesByAssistancePlanId(assistancePlanId: Long, employeeId: Long, readableInstitutionIds: List<Long>, isAdmin: Boolean): Long =
+        serviceRepository.countVisibleByAssistancePlanId(assistancePlanId, employeeId, readableInstitutionIds.ifEmpty { listOf(-1L) }, isAdmin)
+
+    /** Beginn und Dauer aller Leistungen eines Hilfeplans zwischen [from] und [until] (inklusive), ohne Sichtbarkeitsfilter wie die Stundenauswertung des Plans. */
+    @Transactional(readOnly = true)
+    fun getMinutesByAssistancePlanIdAndPeriod(assistancePlanId: Long, from: LocalDate, until: LocalDate): List<ClientServiceMinutesDto> {
+        return serviceRepository.findMinutesByAssistancePlanIdAndStartBetween(
+            assistancePlanId, from.atStartOfDay(), until.plusDays(1).atStartOfDay()
+        )
+    }
+
+    private fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     @Transactional(readOnly = true)
     fun getContingentEvaluationServicesByInstitutionIdAndYear(
@@ -390,6 +514,19 @@ class ServiceService(
         return serviceRepository.findByAssistancePlanIdAndStartAndEnd(assistancePlanId, start, end)
             .map(ServiceDto::from)
     }
+
+    /** Leistungen des Hilfeplans, die die Person sehen darf (Admin, eigene oder Leserecht im Bereich), mit Kategorien, nach Beginn sortiert. */
+    @InternalEntityApi
+    @Transactional(readOnly = true)
+    fun getAllEntitiesVisibleByAssistancePlanId(
+        assistancePlanId: Long,
+        employeeId: Long,
+        readableInstitutionIds: List<Long>,
+        isAdmin: Boolean
+    ): List<Service> =
+        serviceRepository.findVisibleWithCategoriesByAssistancePlanId(
+            assistancePlanId, employeeId, readableInstitutionIds.ifEmpty { listOf(-1L) }, isAdmin
+        )
 
     @InternalEntityApi
     @Transactional(readOnly = true)
@@ -518,4 +655,10 @@ class ServiceService(
     private fun minutesBetween(start: LocalDateTime, end: LocalDateTime): Int {
         return Duration.between(start, end).toMinutes().toInt()
     }
+
+    @Transactional(readOnly = true)
+    fun countServicesByInstitutionId(institutionId: Long): Long = serviceRepository.countByInstitutionId(institutionId)
+
+    @Transactional(readOnly = true)
+    fun countServicesByHourTypeId(hourTypeId: Long): Long = serviceRepository.countByHourTypeId(hourTypeId)
 }

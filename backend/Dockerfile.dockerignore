@@ -1,0 +1,18 @@
+# Build-Kontext ist das Repository-Wurzelverzeichnis. Der Image-Build fuehrt
+# "npm run build" und "./gradlew clean build" selbst aus - lokale Build- und
+# Cache-Artefakte, Geheimnisse und Nicht-Beteiligtes gehoeren nicht hinein.
+**/node_modules
+**/.angular
+**/build
+**/.gradle
+**/.kotlin
+**/logs
+**/*.log
+**/.idea
+**/*.iml
+frontend/dist
+frontend-v2
+.git
+secrets
+docker
+backend/run.env

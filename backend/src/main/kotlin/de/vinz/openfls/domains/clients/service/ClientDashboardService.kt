@@ -2,18 +2,25 @@ package de.vinz.openfls.domains.clients.service
 
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewResponse
 import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanPreviewService
+import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanSettingsService
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPhase
 import de.vinz.openfls.domains.clientTasks.service.ClientTaskService
 import de.vinz.openfls.domains.clients.dto.ClientDashboardAccess
 import de.vinz.openfls.domains.clients.dto.ClientDashboardResponse
 import de.vinz.openfls.domains.clients.dto.ClientDashboardResult
 import de.vinz.openfls.domains.clients.dto.ClientFavoriteResponse
+import de.vinz.openfls.domains.clients.dto.ClientServiceStaleness
+import de.vinz.openfls.domains.clients.dto.ClientTeamMemberResponse
 import de.vinz.openfls.domains.clients.repository.ClientDashboardRepository
+import de.vinz.openfls.domains.documents.service.CrisisPlanStatusService
 import de.vinz.openfls.domains.permissions.service.AccessService
+import de.vinz.openfls.domains.services.dto.ClientTeamMemberDto
 import de.vinz.openfls.domains.services.service.ServiceService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /**
  * Aggregates the client dashboard from the read models of the involved domains.
@@ -29,6 +36,8 @@ class ClientDashboardService(
     private val assistancePlanPreviewService: AssistancePlanPreviewService,
     private val serviceService: ServiceService,
     private val clientTaskService: ClientTaskService,
+    private val settingsService: AssistancePlanSettingsService,
+    private val crisisPlanStatusService: CrisisPlanStatusService,
     private val clock: Clock
 ) {
 
@@ -143,6 +152,37 @@ class ClientDashboardService(
             emptyList()
         }
 
+        val settings = settingsService.get()
+        val weeklyMinutes = if (canReadDocumentation) {
+            serviceService.getWeeklyMinutesByClientId(
+                clientId = clientId,
+                employeeId = employeeId,
+                readableInstitutionIds = readableInstitutionIds,
+                isAdmin = isAdmin,
+                weeks = settings.weeklyOverviewWeeks,
+                today = today
+            )
+        } else {
+            emptyList()
+        }
+        val currentAssistancePlan = selectCurrentAssistancePlan(assistancePlans, today)
+        val daysSinceLastService = latestServices.firstOrNull()
+            ?.let { ChronoUnit.DAYS.between(it.start.toLocalDate(), today).coerceAtLeast(0) }
+        val team = if (canReadDocumentation && currentAssistancePlan?.phase == AssistancePlanPhase.ACTIVE) {
+            serviceService.getTeamByAssistancePlanId(currentAssistancePlan.id, employeeId, readableInstitutionIds, isAdmin)
+                .sortedWith(compareByDescending<ClientTeamMemberDto> { it.lastStart }.thenBy { it.lastName.lowercase() })
+                .map { ClientTeamMemberResponse(it.employeeId, it.firstName, it.lastName, it.archived, it.serviceCount, it.lastStart.toLocalDate()) }
+        } else {
+            emptyList()
+        }
+        val serviceStaleness = serviceStalenessOf(
+            daysSinceLastService,
+            client.archived,
+            currentAssistancePlan?.phase == AssistancePlanPhase.ACTIVE,
+            settings.serviceStaleWarningDays,
+            settings.serviceStaleCriticalDays
+        )
+
         val tasks = clientTaskService.getOpenTasksByClientId(clientId).orEmpty()
 
         return ClientDashboardResponse(
@@ -156,12 +196,17 @@ class ClientDashboardService(
             canModifyClient = canModifyClient,
             canWriteEntries = canWriteEntries,
             assistancePlanAccess = accessOf(canReadDocumentation),
-            currentAssistancePlan = selectCurrentAssistancePlan(assistancePlans, today),
+            currentAssistancePlan = currentAssistancePlan,
             assistancePlanCount = assistancePlans.size,
             servicesAccess = accessOf(canReadDocumentation),
             latestServices = latestServices,
+            daysSinceLastService = daysSinceLastService,
+            serviceStaleness = serviceStaleness,
+            team = team,
+            weeklyMinutes = weeklyMinutes,
             tasks = tasks,
-            openTaskCount = tasks.count { !it.done }
+            openTaskCount = tasks.count { !it.done },
+            crisisPlan = crisisPlanStatusService.getCrisisPlanByClientId(clientId, client.archived)
         )
     }
 
@@ -177,6 +222,19 @@ class ClientDashboardService(
             .filter { !it.start.isAfter(today) && !it.end.isBefore(today) }
             .maxByOrNull { it.end }
             ?: previews.maxByOrNull { it.end }
+    }
+
+    private fun serviceStalenessOf(
+        daysSinceLastService: Long?,
+        archived: Boolean,
+        hasRunningPlan: Boolean,
+        warningDays: Int,
+        criticalDays: Int
+    ): ClientServiceStaleness = when {
+        daysSinceLastService == null || archived || !hasRunningPlan -> ClientServiceStaleness.NONE
+        daysSinceLastService >= criticalDays -> ClientServiceStaleness.CRITICAL
+        daysSinceLastService >= warningDays -> ClientServiceStaleness.WARNING
+        else -> ClientServiceStaleness.NONE
     }
 
     private fun accessOf(granted: Boolean): ClientDashboardAccess {

@@ -375,4 +375,16 @@ class AssistancePlanService(
             "Bei Hilfeplänen mit Stunden in beiden Bereichen dürfen keine neuen Stunden hinzugefügt werden. Bitte erst bestehende Stunden löschen, bis nur noch ein Bereich Stunden enthält."
         const val EXACT_WITH_CORRIDOR_MESSAGE = "exact assistance plans must not reference an hour corridor"
     }
+
+    @Transactional(readOnly = true)
+    fun countAssistancePlansByClientId(clientId: Long): Long = assistancePlanRepository.countByClientId(clientId)
+
+    @Transactional(readOnly = true)
+    fun countAssistancePlansBySponsorId(sponsorId: Long): Long = assistancePlanRepository.countBySponsorId(sponsorId)
+
+    @Transactional(readOnly = true)
+    fun countAssistancePlansByInstitutionId(institutionId: Long): Long = assistancePlanRepository.countByInstitutionId(institutionId)
+
+    @Transactional(readOnly = true)
+    fun countAssistancePlanHoursByHourTypeId(hourTypeId: Long): Long = assistancePlanRepository.countHoursByHourTypeId(hourTypeId)
 }

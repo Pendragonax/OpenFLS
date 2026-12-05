@@ -54,6 +54,7 @@ and the self-administration that comes with it.
 .
 ├── backend/    # Kotlin/Spring Boot — domain logic, persistence, REST API
 ├── frontend/   # Angular — user interface
+├── frontend-v2/ # React/Vite — optional alternative UI under /v2/ (see docs/frontend.md)
 ├── docker/     # Compose files per scope + docker-compose.env
 ├── proxy/      # nginx reverse-proxy configuration
 ├── scripts/    # setup, backup, restore and maintenance scripts
@@ -126,8 +127,12 @@ the certificate/key files referenced by `proxy/ssl.nginx.conf`.
 ## 🛠️ Development
 
 ```bash
-# Infrastructure + frontend with hot reload (no backend container here)
-docker compose -f docker/docker-compose-dev.yml up
+# Database (+ backup, adminer); no backend container here.
+# Colima/Homebrew without the compose plugin: use `docker-compose` instead of `docker compose`.
+docker compose -f docker/docker-compose-dev.yml up -d
+# Angular frontend with hot reload (+ nginx on :8000)
+docker compose -f docker/docker-compose-dev.yml --profile angular up -d
+# frontend-v2 (React): cd frontend-v2 && npm run dev  -> http://localhost:4300/v2/
 ```
 
 The backend runs from your IDE or the CLI:
@@ -138,8 +143,16 @@ cd backend
 ./gradlew bootRun --args='--spring.profiles.active=dev'
 ```
 
-The working directory must be `backend/`; `run.env` is loaded via
+In IntelliJ IDEA Ultimate use the shared Spring Boot run configuration “OpenFLS Backend (dev)”.
+On an empty database the `dev` profile creates the administrator `devadmin`
+(password = username). The working directory must be `backend/`; `run.env` is loaded via
 `spring.config.import` (see the comments in `run.env.example`).
+
+In production the backend serves the built frontend itself: the REST API lives
+under `/api`, everything else is the Angular app (no separate frontend
+container). To embed it locally, run `cd frontend && npm run build` *before*
+`./gradlew build`; Gradle then copies `frontend/dist/openfls/browser` into the
+jar's static resources (without a frontend build you get a backend-only jar).
 
 ```bash
 # Tests
@@ -156,9 +169,9 @@ cd backend && ./gradlew clean build
 | --- | --- |
 | `docker/docker-compose.yml` | Production at the customer (published `ghcr.io` images) |
 | `docker/docker-compose-local.yml` | Production-like, using locally built images |
-| `docker/docker-compose-dev.yml` | Development — frontend hot reload, backend from the IDE |
+| `docker/docker-compose-dev.yml` | Development — database; Angular/nginx with `--profile angular`, backend from the IDE |
+| `docker/docker-compose-dev.ssl.yml` | Development with backend container and HTTPS (`ng serve` behind nginx) |
 | `docker/docker-compose*.ssl.yml` | The matching scope with HTTPS |
-| `docker/docker-compose-restore-test.yml` | Isolated database restore test |
 
 ## 🗄️ Backups
 
@@ -166,8 +179,11 @@ The `backup` service creates a logical MySQL dump at a configurable time of day
 (`BACKUP_TIME` / `BACKUP_TIMEZONE`), every `BACKUP_INTERVAL_DAYS` days. It keeps a
 local retention window, verifies checksums, and writes status files that the
 in-app **Settings → Datensicherung** view reads (status, history, next run,
-actionable hints on failure). Restore and restore-test run via
-`scripts/database_restore.sh` / `scripts/database_restore_test.sh`.
+actionable hints on failure). The
+`restore-verify` service automatically imports the latest backup (every 7 days)
+into an isolated throwaway instance and compares it with the backup metadata.
+Restore runs via `scripts/database_restore.sh`, an immediate restore test via
+`scripts/database_restore_test.sh`.
 
 - Operation & configuration → [`docs/backup-operation.md`](docs/backup-operation.md)
 - Migrating an existing installation → [`docs/backup-migration.md`](docs/backup-migration.md)
@@ -178,11 +194,11 @@ actionable hints on failure). Restore and restore-test run via
 | Script | Purpose |
 | --- | --- |
 | `scripts/init.sh` | One-time bootstrap: default secrets + JWT keys |
-| `scripts/build_local_images.sh` | Build the `:local` backend/frontend images |
+| `scripts/build_local_images.sh` | Build the `:local` image (backend with the embedded frontend) |
 | `scripts/database_create_backup_user.sh` | Create/refresh the restricted backup database user |
 | `scripts/database_backup.sh` | Trigger one immediate backup in the running container |
 | `scripts/database_restore.sh` | Restore a dump into the production database (`.sql.gz` / `.sql` / `.tgz`) |
-| `scripts/database_restore_test.sh` | Import a dump into a throwaway MySQL instance and validate it |
+| `scripts/database_restore_test.sh` | Run the restore test now inside the `restore-verify` service (throwaway MySQL import, compared with the backup metadata) |
 | `scripts/database_remove_db_volume.sh` | Delete the local database container and volume (asks for confirmation) |
 
 ## 📚 Documentation

@@ -1,6 +1,7 @@
 package de.vinz.openfls.domains.employees.service
 
 import de.vinz.openfls.domains.employees.dto.EmployeeDeleteResult
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.services.service.ServiceService
 import de.vinz.openfls.logging.StructuredLog
 import org.springframework.stereotype.Service
@@ -18,7 +19,7 @@ class EmployeeDeletionService(
 
     @Transactional
     fun delete(id: Long): EmployeeDeleteResult {
-        val employee = employeeService.getEmployeeDetailById(id, includeArchived = true)
+        val employee = employeeService.getEmployeeDetailById(id, includeArchived = true, viewer = EmployeeViewer(0, isAdmin = true))
             ?: return EmployeeDeleteResult.NotFound
         if (serviceService.countServicesByEmployeeId(id) > 0)
             return EmployeeDeleteResult.HasServices

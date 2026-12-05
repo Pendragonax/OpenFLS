@@ -37,7 +37,7 @@ class HourReportControllerWebMvcTest {
         given(hourReportService.getExecutedHoursReport(2024, null, 1L, null, null))
             .willReturn(HourReportResult.Success(listOf(rowResponse())))
 
-        val result = mockMvc.get("/hour_reports/year/2024/1/0/0/EXECUTED_HOURS").andReturn()
+        val result = mockMvc.get("/api/hour_reports/year/2024/1/0/0/EXECUTED_HOURS").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
     }
@@ -47,7 +47,7 @@ class HourReportControllerWebMvcTest {
         given(hourReportService.getExecutedHoursReport(2024, 3, 1L, null, null))
             .willReturn(HourReportResult.Success(emptyList()))
 
-        val result = mockMvc.get("/hour_reports/month/2024/3/1/0/0/EXECUTED_HOURS").andReturn()
+        val result = mockMvc.get("/api/hour_reports/month/2024/3/1/0/0/EXECUTED_HOURS").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
     }
@@ -57,7 +57,7 @@ class HourReportControllerWebMvcTest {
         given(hourReportService.getApprovedHoursReport(2024, null, 1L, 9L, null))
             .willReturn(HourReportResult.Forbidden)
 
-        val result = mockMvc.get("/hour_reports/year/2024/1/9/0/APPROVED_HOURS").andReturn()
+        val result = mockMvc.get("/api/hour_reports/year/2024/1/9/0/APPROVED_HOURS").andReturn()
 
         assertThat(result.response.status).isEqualTo(403)
     }
@@ -67,7 +67,7 @@ class HourReportControllerWebMvcTest {
         given(hourReportService.getDifferenceHoursReport(2024, 13, 1L, null, null))
             .willReturn(HourReportResult.InvalidTimeRange)
 
-        val result = mockMvc.get("/hour_reports/month/2024/13/1/0/0/DIFFERENCE_HOURS").andReturn()
+        val result = mockMvc.get("/api/hour_reports/month/2024/13/1/0/0/DIFFERENCE_HOURS").andReturn()
 
         assertThat(result.response.status).isEqualTo(400)
     }
@@ -77,7 +77,7 @@ class HourReportControllerWebMvcTest {
         given(hourReportService.getExecutedHoursGroupServiceReport(2024, 1L, null, null))
             .willReturn(HourReportResult.Success(listOf(rowResponse())))
 
-        val result = mockMvc.get("/hour_reports/year/2024/1/0/0/EXECUTED_HOURS_GROUP_OFFER").andReturn()
+        val result = mockMvc.get("/api/hour_reports/year/2024/1/0/0/EXECUTED_HOURS_GROUP_OFFER").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
     }

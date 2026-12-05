@@ -1,0 +1,240 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design-Tokens (siehe docs/frontend.md, abgeleitet aus Konzept G):
+ * warmes Grau, Aubergine als einzige Akzentfarbe, Ampelfarben nur fuer Status,
+ * kleiner Radius. Farben hier aendern, nicht in Komponenten.
+ */
+:root {
+  --radius: 0.25rem;
+  /* Logo (components/logo.tsx), nur dekorativ; Hell und Dunkel hier, nicht in der Komponente */
+  --logo-arc-a: #6a2c9e;
+  --logo-arc-b: #8a4cc0;
+  --logo-hand: #3d1a5c;
+  --logo-tick: #7a3fb0;
+  --logo-p1-a: #3d1a5c;
+  --logo-p1-b: #5a2a85;
+  --logo-p2-a: #b48ad8;
+  --logo-p2-b: #8a4cc0;
+  --logo-hl: #b48ad8;
+
+  --background: #f3f2f1;
+  --foreground: #1c1a1e;
+  --card: #ffffff;
+  --card-foreground: #1c1a1e;
+  --popover: #ffffff;
+  --popover-foreground: #1c1a1e;
+  --primary: #6a2c9e;
+  --primary-foreground: #ffffff;
+  --secondary: #e7e4e1;
+  --secondary-foreground: #2f2b33;
+  --muted: #f9f8f7;
+  --muted-foreground: #5f5a64;
+  --accent: #f0e7f8;
+  --accent-foreground: #6a2c9e;
+  --destructive: #b01e14;
+  --border: #dddad7;
+  --table-head: #ebe8e5;
+  --table-head-border: #cfcbc7;
+  --input: #8c8680;
+  --ring: #6a2c9e;
+
+  /* Status (nur fuer Zustaende, nie fuer Dekoration). Text-Farbe + Soft-Flaeche + Balkenfarbe (>= 3:1 auf dem Track). */
+  --success: #136c37;
+  --success-soft: #e1f2e7;
+  --success-bar: #1a8048;
+  --warning: #8f5200;
+  --warning-soft: #fcefd2;
+  --warning-bar: #b86e00;
+  --danger-soft: #fce6e3;
+  --danger-bar: #c4372c;
+  --info: #1f5aa6;
+  --info-soft: #e3edf9;
+
+  /* Kategorien/Datenreihen (z. B. Klient:innen, Stundenarten): getrennt von Status, je mit Soft-Flaeche. */
+  --chart-1: #6a2c9e;
+  --chart-1-soft: #f0e7f8;
+  --chart-2: #0c747d;
+  --chart-2-soft: #dff1f2;
+  --chart-3: #a05400;
+  --chart-3-soft: #fbece0;
+  --chart-4: #2f5fb3;
+  --chart-4-soft: #e5edfa;
+  --chart-5: #a62b6b;
+  --chart-5-soft: #f9e4ee;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #2f2b33;
+  --sidebar-primary: #6a2c9e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0e7f8;
+  --sidebar-accent-foreground: #6a2c9e;
+  --sidebar-border: #dddad7;
+  --sidebar-ring: #6a2c9e;
+
+  --hatch: rgb(0 0 0 / 0.1);
+  color-scheme: light;
+}
+
+/* Dunkel: warmes Dunkelgrau, Aubergine aufgehellt; Status und Kategorien hell auf dunkler Toenung (AA geprueft in theme.test.ts). */
+.dark {
+  --logo-arc-a: #b48ad8;
+  --logo-arc-b: #d2b4ec;
+  --logo-hand: #efe2fa;
+  --logo-tick: #a56fd4;
+  --logo-p1-a: #d2b4ec;
+  --logo-p1-b: #b48ad8;
+  --logo-p2-a: #8a4cc0;
+  --logo-p2-b: #a56fd4;
+  --logo-hl: #7a3fb0;
+  --background: #161417;
+  --foreground: #ece9ee;
+  --card: #1f1c21;
+  --card-foreground: #ece9ee;
+  --popover: #26222a;
+  --popover-foreground: #ece9ee;
+  --primary: #b98be0;
+  --primary-foreground: #1a0f26;
+  --secondary: #2d2931;
+  --secondary-foreground: #e2dee6;
+  --muted: #1b181d;
+  --muted-foreground: #a9a3b0;
+  --accent: #33243f;
+  --accent-foreground: #d6b8f0;
+  --destructive: #f0766b;
+  --border: #3a363d;
+  --table-head: #2a262d;
+  --table-head-border: #46414b;
+  --input: #6d6773;
+  --ring: #b98be0;
+
+  --success: #5fd08a;
+  --success-soft: #14301f;
+  --success-bar: #3fae6a;
+  --warning: #f0b04a;
+  --warning-soft: #3a2a0b;
+  --warning-bar: #d9962b;
+  --danger-soft: #3c1814;
+  --danger-bar: #e0594d;
+  --info: #7fb0f0;
+  --info-soft: #12263f;
+
+  --chart-1: #b98be0;
+  --chart-1-soft: #2f2339;
+  --chart-2: #4fc3cd;
+  --chart-2-soft: #11302f;
+  --chart-3: #e09a4a;
+  --chart-3-soft: #382612;
+  --chart-4: #7ea6ee;
+  --chart-4-soft: #17274a;
+  --chart-5: #e07fb0;
+  --chart-5-soft: #3a1c2d;
+
+  --sidebar: #1f1c21;
+  --sidebar-foreground: #e2dee6;
+  --sidebar-primary: #b98be0;
+  --sidebar-primary-foreground: #1a0f26;
+  --sidebar-accent: #33243f;
+  --sidebar-accent-foreground: #d6b8f0;
+  --sidebar-border: #3a363d;
+  --sidebar-ring: #b98be0;
+
+  --hatch: rgb(255 255 255 / 0.09);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-sm: calc(var(--radius) - 1px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 1px);
+  --radius-xl: calc(var(--radius) + 2px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-table-head: var(--table-head);
+  --color-table-head-border: var(--table-head-border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger-soft: var(--danger-soft);
+  --color-success-bar: var(--success-bar);
+  --color-warning-bar: var(--warning-bar);
+  --color-danger-bar: var(--danger-bar);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-1-soft: var(--chart-1-soft);
+  --color-chart-2: var(--chart-2);
+  --color-chart-2-soft: var(--chart-2-soft);
+  --color-chart-3: var(--chart-3);
+  --color-chart-3-soft: var(--chart-3-soft);
+  --color-chart-4: var(--chart-4);
+  --color-chart-4-soft: var(--chart-4-soft);
+  --color-chart-5: var(--chart-5);
+  --color-chart-5-soft: var(--chart-5-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  /* Ein Fokusstil für alles Bedienbare: 2 px, volle Markenfarbe, 2 px Abstand (3:1 gegen Karte und Seitengrund). */
+  :focus-visible {
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: 2px;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* Lade-Platzhalter mit wanderndem Lichtstreifen (statt nur Pulsieren); ohne Bewegung bei reduzierter Animation. */
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@utility skeleton-shimmer {
+  background-color: color-mix(in srgb, var(--foreground) 11%, var(--card));
+  background-image: linear-gradient(100deg, transparent 25%, color-mix(in srgb, var(--card) 90%, transparent) 50%, transparent 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

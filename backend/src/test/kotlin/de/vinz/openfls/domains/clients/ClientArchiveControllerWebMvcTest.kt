@@ -43,7 +43,7 @@ class ClientArchiveControllerWebMvcTest {
         given(clientArchiveService.getHistory(17L)).willReturn(ClientArchiveHistoryResult.Success(listOf(newest, older)))
 
         // When
-        val result = mockMvc.get("/clients/17/archive/history").andReturn()
+        val result = mockMvc.get("/api/clients/17/archive/history").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -56,14 +56,14 @@ class ClientArchiveControllerWebMvcTest {
     fun getArchiveHistory_withoutPermission_returnsForbidden() {
         given(clientArchiveService.getHistory(17L)).willReturn(ClientArchiveHistoryResult.Forbidden)
 
-        assertThat(mockMvc.get("/clients/17/archive/history").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/clients/17/archive/history").andReturn().response.status).isEqualTo(403)
     }
 
     @Test
     fun getArchiveHistory_unknownClient_returnsNotFound() {
         given(clientArchiveService.getHistory(17L)).willReturn(ClientArchiveHistoryResult.NotFound)
 
-        assertThat(mockMvc.get("/clients/17/archive/history").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/clients/17/archive/history").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -74,7 +74,7 @@ class ClientArchiveControllerWebMvcTest {
         )
 
         // When
-        val result = postJson("/clients/17/archive")
+        val result = postJson("/api/clients/17/archive")
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -87,7 +87,7 @@ class ClientArchiveControllerWebMvcTest {
         given(clientArchiveService.archive(17L, archiveDate, "Client requested archive", "Initial archive"))
             .willReturn(ClientArchiveResult.Forbidden)
 
-        assertThat(postJson("/clients/17/archive").response.status).isEqualTo(403)
+        assertThat(postJson("/api/clients/17/archive").response.status).isEqualTo(403)
     }
 
     @Test
@@ -95,7 +95,7 @@ class ClientArchiveControllerWebMvcTest {
         given(clientArchiveService.archive(17L, archiveDate, "Client requested archive", "Initial archive"))
             .willReturn(ClientArchiveResult.AlreadyArchived)
 
-        assertThat(postJson("/clients/17/archive").response.status).isEqualTo(409)
+        assertThat(postJson("/api/clients/17/archive").response.status).isEqualTo(409)
     }
 
     @Test
@@ -103,7 +103,7 @@ class ClientArchiveControllerWebMvcTest {
         given(clientArchiveService.archive(17L, archiveDate, "Client requested archive", "Initial archive"))
             .willReturn(ClientArchiveResult.NotFound)
 
-        assertThat(postJson("/clients/17/archive").response.status).isEqualTo(404)
+        assertThat(postJson("/api/clients/17/archive").response.status).isEqualTo(404)
     }
 
     @Test
@@ -111,7 +111,7 @@ class ClientArchiveControllerWebMvcTest {
         given(clientArchiveService.reactivate(17L, archiveDate, "Client requested archive", "Initial archive"))
             .willReturn(ClientArchiveResult.NotArchived)
 
-        assertThat(postJson("/clients/17/reactivate").response.status).isEqualTo(409)
+        assertThat(postJson("/api/clients/17/reactivate").response.status).isEqualTo(409)
     }
 
     private fun postJson(url: String) = mockMvc.post(url) {

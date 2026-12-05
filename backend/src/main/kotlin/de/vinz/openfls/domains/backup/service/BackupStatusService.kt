@@ -32,7 +32,9 @@ class BackupStatusService(
     @param:Value("\${openfls.backup.status-directory:./backup/status}")
     private val statusDirectory: String,
     @param:Value("\${openfls.backup.max-age-hours:7}")
-    private val maxAgeHours: Long
+    private val maxAgeHours: Long,
+    @param:Value("\${openfls.backup.restore-test-max-age-days:10}")
+    private val restoreTestMaxAgeDays: Long
 ) {
     private val logger = LoggerFactory.getLogger(BackupStatusService::class.java)
 
@@ -66,7 +68,7 @@ class BackupStatusService(
         }
         val config = readConfig()
         return BackupStatusResponse(
-            lastBackup, lastRestoreTest, overdue, maxAgeHours, overall, config,
+            lastBackup, lastRestoreTest, overdue, isRestoreTestOverdue(lastRestoreTest), maxAgeHours, overall, config,
             nextExpectedBackup(config, lastBackup)
         )
     }
@@ -102,6 +104,12 @@ class BackupStatusService(
         if (lastBackup?.outcome != "success") return true
         val instant = lastBackup.timestamp?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return true
         return Duration.between(instant, clock.instant()) > Duration.ofHours(maxAgeHours)
+    }
+
+    private fun isRestoreTestOverdue(lastRestoreTest: BackupRunResponse?): Boolean {
+        if (lastRestoreTest?.outcome != "success") return true
+        val instant = lastRestoreTest.timestamp?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return true
+        return Duration.between(instant, clock.instant()) > Duration.ofDays(restoreTestMaxAgeDays)
     }
 
     private fun statusPath(): Path = Path.of(statusDirectory)

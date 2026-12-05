@@ -8,5 +8,6 @@ sealed class AssistancePlanCreateResult {
     data object ClientArchived : AssistancePlanCreateResult()
     data object InstitutionNotFound : AssistancePlanCreateResult()
     data object SponsorNotFound : AssistancePlanCreateResult()
+    data object InvalidPeriod : AssistancePlanCreateResult()
     data object HourTypeNotFound : AssistancePlanCreateResult()
 }

@@ -71,7 +71,7 @@ class ContingentServiceDataJpaTest {
         val dto = ContingentCreateRequest(
             start = LocalDate.of(2026, 1, 1),
             end = LocalDate.of(2026, 12, 31),
-            weeklyServiceHours = 20.0,
+            weeklyMinutes = 1200,
             employeeId = employee.id!!,
             institutionId = institution.id!!
         )
@@ -84,7 +84,7 @@ class ContingentServiceDataJpaTest {
         // Then
         val saved = contingentRepository.findById(result.response.id)
         assertThat(saved).isPresent
-        assertThat(saved.get().weeklyServiceHours).isEqualTo(20.0)
+        assertThat(saved.get().weeklyMinutes).isEqualTo(1200)
     }
 
     @Test
@@ -93,7 +93,7 @@ class ContingentServiceDataJpaTest {
         val dto = ContingentUpdateRequest(
             id = 9999,
             start = LocalDate.of(2026, 1, 1),
-            weeklyServiceHours = 10.0
+            weeklyMinutes = 600
         )
 
         // When
@@ -109,13 +109,13 @@ class ContingentServiceDataJpaTest {
         val existing = contingentRepository.save(Contingent(
             start = LocalDate.of(2026, 1, 1),
             end = LocalDate.of(2026, 1, 10),
-            weeklyServiceHours = 10.0
+            weeklyMinutes = 600
         ))
         val dto = ContingentUpdateRequest(
             id = existing.id,
             start = LocalDate.of(2026, 2, 10),
             end = LocalDate.of(2026, 2, 1),
-            weeklyServiceHours = 12.0
+            weeklyMinutes = 720
         )
 
         // When
@@ -133,7 +133,7 @@ class ContingentServiceDataJpaTest {
         val existing = contingentRepository.save(Contingent(
             start = LocalDate.of(2026, 1, 1),
             end = LocalDate.of(2026, 1, 10),
-            weeklyServiceHours = 10.0,
+            weeklyMinutes = 600,
             employee = employee,
             institution = institution
         ))
@@ -141,7 +141,7 @@ class ContingentServiceDataJpaTest {
             id = existing.id,
             start = LocalDate.of(2026, 1, 1),
             end = LocalDate.of(2026, 1, 31),
-            weeklyServiceHours = 12.0,
+            weeklyMinutes = 720,
             employeeId = employee.id!!,
             institutionId = institution.id!!
         )
@@ -154,7 +154,7 @@ class ContingentServiceDataJpaTest {
         // Then
         val saved = contingentRepository.findById(result.response.id)
         assertThat(saved).isPresent
-        assertThat(saved.get().weeklyServiceHours).isEqualTo(12.0)
+        assertThat(saved.get().weeklyMinutes).isEqualTo(720)
         assertThat(saved.get().employee?.id).isEqualTo(employee.id)
         assertThat(saved.get().institution?.id).isEqualTo(institution.id)
     }

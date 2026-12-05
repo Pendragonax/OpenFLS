@@ -1,5 +1,7 @@
 package de.vinz.openfls.domains.institutions
 
+import de.vinz.openfls.domains.institutions.service.InstitutionDeletionService
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.institutions.dto.InstitutionCreateRequest
 import de.vinz.openfls.domains.institutions.dto.InstitutionDeleteResult
 import de.vinz.openfls.domains.institutions.dto.InstitutionUpdateRequest
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/institutions")
 class InstitutionController(
         private val institutionService: InstitutionService,
+        private val institutionDeletionService: InstitutionDeletionService,
         private val accessService: AccessService,
         private val performanceLoggingService: PerformanceLoggingService
 ) {
@@ -71,9 +74,11 @@ class InstitutionController(
         val startMs = System.currentTimeMillis()
 
         return try {
-            when (val result = institutionService.delete(id)) {
+            when (val result = institutionDeletionService.delete(id)) {
                 is InstitutionDeleteResult.Success -> ResponseEntity.ok(result.response)
                 InstitutionDeleteResult.NotFound -> institutionNotFound()
+                is InstitutionDeleteResult.InUse -> DeleteConflictResponse.inUse("institution", result.usages)
+                is InstitutionDeleteResult.InUse -> DeleteConflictResponse.inUse("institution", result.usages)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

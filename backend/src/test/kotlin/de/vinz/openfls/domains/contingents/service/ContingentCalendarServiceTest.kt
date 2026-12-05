@@ -36,7 +36,7 @@ class ContingentCalendarServiceTest {
         val contingent = Contingent().apply {
             this.start = now.minusMonths(1)
             this.end = null
-            this.weeklyServiceHours = 10.0
+            this.weeklyMinutes = 600
         }
         val projections = listOf(
             ServiceCalendarDto(
@@ -110,7 +110,7 @@ class ContingentCalendarServiceTest {
         val contingent = Contingent().apply {
             this.start = now.minusMonths(2)
             this.end = null
-            this.weeklyServiceHours = 20.0
+            this.weeklyMinutes = 1200
         }
         val absences = listOf(now)
 
@@ -160,7 +160,7 @@ class ContingentCalendarServiceTest {
         val contingent = Contingent().apply {
             this.start = now.minusMonths(3)
             this.end = null
-            this.weeklyServiceHours = 35.0
+            this.weeklyMinutes = 2100
         }
         val projections = listOf(
             ServiceCalendarDto(
@@ -239,5 +239,102 @@ class ContingentCalendarServiceTest {
         assertThat(result.today.contingentMinutes).isEqualTo(0)
         assertThat(result.today.differenceHours).isEqualTo(1)
         assertThat(result.today.differenceMinutes).isEqualTo(1)
+    }
+
+    @Test
+    fun generateContingentCalendarFor_absenceWithServices_excludesDayFromWeekAndMonthTotals() {
+        // Given: Mo und Di je 2 h erfüllt, Mi (heute) abwesend mit 1 h Leistung; Soll 2 h je Werktag
+        val employeeId = 5L
+        val now = today
+        val start = now.minusYears(1)
+        val monday = now.minusDays(2)
+        val tuesday = now.minusDays(1)
+        val contingent = Contingent().apply {
+            this.start = now.minusMonths(3)
+            this.end = null
+            this.weeklyMinutes = 600
+        }
+        val projections = listOf(
+            ServiceCalendarDto(id = 1, start = monday.atTime(9, 0), minutes = 120),
+            ServiceCalendarDto(id = 2, start = tuesday.atTime(9, 0), minutes = 120),
+            ServiceCalendarDto(id = 3, start = now.atTime(9, 0), minutes = 60)
+        )
+
+        whenever(contingentService.getAllEntitiesByEmployeeId(employeeId)).thenReturn(listOf(contingent))
+        whenever(serviceService.getCalendarServicesByEmployeeIdAndStartAndEnd(employeeId, start, now)).thenReturn(projections)
+        whenever(absenceService.getAllEntitiesByEmployeeId(employeeId)).thenReturn(
+            listOf(Absence(absenceDate = now, employeeId = employeeId))
+        )
+        listOf(monday, tuesday, now).forEach { date ->
+            whenever(contingentCalculationService.calculateContingentMinutesForWorkdayBy(eq(date), eq(listOf(contingent))))
+                .thenReturn(120.0)
+        }
+        whenever(contingentCalculationService.calculateContingentMinutesFor(eq(monday), eq(now), eq(listOf(contingent))))
+            .thenReturn(360)
+        whenever(contingentCalculationService.calculateContingentMinutesFor(eq(now.withDayOfMonth(1)), eq(now), eq(listOf(contingent))))
+            .thenReturn(960)
+
+        // When
+        val result = contingentCalendarService.generateContingentCalendarFor(employeeId, now)
+
+        // Then: Abwesenheitstag bleibt ein Eintrag (mit erfasster Zeit), zählt aber weder zum Soll noch zu Geleistet
+        assertThat(result.days).hasSize(3)
+        assertThat(result.days.first { it.date == now }.absence).isTrue()
+
+        assertThat(result.thisWeek.executedHours).isEqualTo(4)
+        assertThat(result.thisWeek.executedMinutes).isEqualTo(0)
+        assertThat(result.thisWeek.contingentHours).isEqualTo(4)
+        assertThat(result.thisWeek.contingentMinutes).isEqualTo(0)
+        assertThat(result.thisWeek.differenceHours).isEqualTo(0)
+        assertThat(result.thisWeek.differenceMinutes).isEqualTo(0)
+
+        assertThat(result.thisMonth.executedHours).isEqualTo(4)
+        assertThat(result.thisMonth.contingentHours).isEqualTo(14)
+
+        assertThat(result.today.executedHours).isEqualTo(0)
+        assertThat(result.today.contingentHours).isEqualTo(0)
+    }
+
+    @Test
+    fun generateContingentCalendarFor_pastWorkdaysWithoutServicesOrAbsence_areReturnedWithTargetAndNoExecution() {
+        // Given: heute Mittwoch 11.03.2026; Do 05.03. abwesend, Fr 06.03. mit Leistung, Mo 09. und Di 10.03. ohne alles
+        val employeeId = 21L
+        val now = today
+        val start = now.minusYears(1)
+        val contingent = Contingent().apply {
+            this.start = now.minusYears(2)
+            this.end = null
+            this.weeklyMinutes = 600
+        }
+        val absenceDate = LocalDate.of(2026, 3, 5)
+        val serviceDate = LocalDate.of(2026, 3, 6)
+
+        whenever(contingentService.getAllEntitiesByEmployeeId(employeeId)).thenReturn(listOf(contingent))
+        whenever(serviceService.getCalendarServicesByEmployeeIdAndStartAndEnd(employeeId, start, now)).thenReturn(
+            listOf(ServiceCalendarDto(id = 1, start = serviceDate.atTime(9, 0), minutes = 30))
+        )
+        whenever(absenceService.getAllEntitiesByEmployeeId(employeeId)).thenReturn(listOf(Absence(absenceDate = absenceDate, employeeId = employeeId)))
+        whenever(contingentCalculationService.calculateContingentMinutesForWorkdayBy(any(), any())).thenAnswer {
+            val date = it.arguments[0] as LocalDate
+            if (date.dayOfWeek.value >= 6) 0.0 else 120.0
+        }
+        whenever(contingentCalculationService.calculateContingentMinutesFor(any(), any(), any())).thenReturn(0)
+
+        // When
+        val result = contingentCalendarService.generateContingentCalendarFor(employeeId, now)
+
+        // Then
+        val byDate = result.days.associateBy { it.date }
+        listOf(LocalDate.of(2026, 3, 9), LocalDate.of(2026, 3, 10)).forEach { date ->
+            val day = byDate.getValue(date)
+            assertThat(day.absence).isFalse()
+            assertThat(day.executedHours * 60 + day.executedMinutes).isEqualTo(0)
+            assertThat(day.contingentHours).isEqualTo(2)
+            assertThat(day.executedPercentage).isEqualTo(0.0)
+        }
+        assertThat(byDate.getValue(absenceDate).absence).isTrue()
+        assertThat(byDate.getValue(serviceDate).executedMinutes).isEqualTo(30)
+        assertThat(byDate).doesNotContainKeys(LocalDate.of(2026, 3, 7), LocalDate.of(2026, 3, 8), now)
+        assertThat(result.days.map { it.date }).doesNotHaveDuplicates()
     }
 }

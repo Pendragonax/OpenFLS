@@ -32,6 +32,7 @@ class BackupStatusControllerWebMvcTest {
                 lastBackup = BackupRunResponse("2026-08-30T02:00:00.000Z", "success", "ok", "b.sql.gz", 123, "hash", 13, null),
                 lastRestoreTest = null,
                 backupOverdue = false,
+                restoreTestOverdue = false,
                 maxAgeHours = 7,
                 overall = "ok",
                 config = null,
@@ -39,7 +40,7 @@ class BackupStatusControllerWebMvcTest {
             )
         )
 
-        val result = mockMvc.get("/admin/backup/status").andReturn()
+        val result = mockMvc.get("/api/admin/backup/status").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"overall\":\"ok\"")
@@ -53,7 +54,7 @@ class BackupStatusControllerWebMvcTest {
             listOf(BackupHistoryEntryResponse("backup", "2026-08-30T02:00:00.000Z", "success", "ok", "b.sql.gz", 1, "h", 1))
         )
 
-        val result = mockMvc.get("/admin/backup/history").andReturn()
+        val result = mockMvc.get("/api/admin/backup/history").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"kind\":\"backup\"")
@@ -64,7 +65,7 @@ class BackupStatusControllerWebMvcTest {
     fun history_passesExplicitLimit() {
         given(backupStatusService.history(25)).willReturn(emptyList())
 
-        val result = mockMvc.get("/admin/backup/history?limit=25").andReturn()
+        val result = mockMvc.get("/api/admin/backup/history?limit=25").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         verify(backupStatusService).history(25)

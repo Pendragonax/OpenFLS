@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import {deleteFailureMessage} from '../../shared/helpers/delete-error';
 import {TablePageComponent} from "../../shared/components/table-page.component";
 import {HourTypeDto} from "../../shared/dtos/hour-type-dto.model";
 import {Sort} from "@angular/material/sort";
@@ -101,7 +102,7 @@ export class HourTypeComponent extends TablePageComponent<HourTypeDto, HourTypeD
 
     this.hourTypeService.delete(value.id).subscribe({
       next: () => this.handleSuccess("Stundentyp gelöscht"),
-      error: () => this.handleFailure("Fehler beim löschen")
+      error: (error) => this.handleFailure(deleteFailureMessage(error))
     });
   }
 

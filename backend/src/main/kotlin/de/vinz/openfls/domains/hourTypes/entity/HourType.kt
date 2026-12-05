@@ -20,10 +20,10 @@ class HourType(
         @field:NotNull
         var price: Double = 0.0,
 
-        @OneToMany(mappedBy = "hourType", cascade = [CascadeType.ALL], fetch = FetchType.LAZY)
+        @OneToMany(mappedBy = "hourType", cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH], fetch = FetchType.LAZY)
         var services: MutableSet<Service> = mutableSetOf(),
 
-        @OneToMany(mappedBy = "hourType", cascade = [CascadeType.ALL], fetch = FetchType.LAZY)
+        @OneToMany(mappedBy = "hourType", cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH], fetch = FetchType.LAZY)
         var assistancePlanHours: MutableSet<AssistancePlanHour> = mutableSetOf()
 ) {
     override fun equals(other: Any?): Boolean {

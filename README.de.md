@@ -130,8 +130,12 @@ bereitstellen.
 ## 🛠️ Entwicklung
 
 ```bash
-# Infrastruktur + Frontend mit Hot Reload (hier kein Backend-Container)
-docker compose -f docker/docker-compose-dev.yml up
+# Datenbank (+ Backup, Adminer); kein Backend-Container.
+# Colima/Homebrew ohne Compose-Plugin: `docker-compose` statt `docker compose` verwenden.
+docker compose -f docker/docker-compose-dev.yml up -d
+# Angular-Frontend mit Hot Reload (+ nginx auf :8000)
+docker compose -f docker/docker-compose-dev.yml --profile angular up -d
+# frontend-v2 (React): cd frontend-v2 && npm run dev  -> http://localhost:4300/v2/
 ```
 
 Das Backend läuft aus der IDE oder per CLI:
@@ -142,8 +146,17 @@ cd backend
 ./gradlew bootRun --args='--spring.profiles.active=dev'
 ```
 
-Das Arbeitsverzeichnis muss `backend/` sein; `run.env` wird über
+In IntelliJ IDEA Ultimate gibt es die geteilte Spring-Boot-Run-Konfiguration „OpenFLS Backend (dev)“.
+Bei leerer Datenbank legt das Profil `dev` den Administrator `devadmin` an
+(Passwort = Benutzername). Das Arbeitsverzeichnis muss `backend/` sein; `run.env` wird über
 `spring.config.import` geladen (siehe Kommentare in `run.env.example`).
+
+In Produktion liefert das Backend das gebaute Frontend selbst aus: Die REST-API
+liegt unter `/api`, alles andere ist die Angular-App (kein separater
+Frontend-Container). Zum lokalen Einbetten vorher `cd frontend && npm run build`
+ausführen und dann `./gradlew build`; Gradle kopiert
+`frontend/dist/openfls/browser` in die Static Resources des Jars (ohne
+Frontend-Build entsteht ein reines Backend-Jar).
 
 ```bash
 # Tests
@@ -160,9 +173,9 @@ cd backend && ./gradlew clean build
 | --- | --- |
 | `docker/docker-compose.yml` | Produktion beim Kunden (veröffentlichte `ghcr.io`-Images) |
 | `docker/docker-compose-local.yml` | Produktionsnah, mit lokal gebauten Images |
-| `docker/docker-compose-dev.yml` | Entwicklung — Frontend mit Hot Reload, Backend aus der IDE |
+| `docker/docker-compose-dev.yml` | Entwicklung — Datenbank; Angular/nginx mit `--profile angular`, Backend aus der IDE |
+| `docker/docker-compose-dev.ssl.yml` | Entwicklung mit Backend-Container und HTTPS (`ng serve` hinter nginx) |
 | `docker/docker-compose*.ssl.yml` | Jeweiliger Scope mit HTTPS |
-| `docker/docker-compose-restore-test.yml` | Isolierter Datenbank-Restore-Test |
 
 ## 🗄️ Backups
 
@@ -170,8 +183,10 @@ Der `backup`-Dienst erstellt einen logischen MySQL-Dump zur konfigurierten
 Uhrzeit (`BACKUP_TIME` / `BACKUP_TIMEZONE`), alle `BACKUP_INTERVAL_DAYS` Tage. Er
 hält eine lokale Aufbewahrungsfrist, prüft Prüfsummen und schreibt Statusdateien,
 die die Ansicht **Einstellungen → Datensicherung** in der Anwendung liest (Status,
-Verlauf, nächster Lauf, konkrete Handlungshinweise bei Fehlern). Restore und
-Restore-Test laufen über `scripts/database_restore.sh` bzw.
+Verlauf, nächster Lauf, konkrete Handlungshinweise bei Fehlern). Der Dienst
+`restore-verify` importiert die neueste Sicherung automatisch (alle 7 Tage) in eine
+isolierte Wegwerf-Instanz und gleicht sie mit den Backup-Metadaten ab. Restore
+läuft über `scripts/database_restore.sh`, ein sofortiger Restore-Test über
 `scripts/database_restore_test.sh`.
 
 - Betrieb & Konfiguration → [`docs/backup-operation.md`](docs/backup-operation.md)
@@ -183,11 +198,11 @@ Restore-Test laufen über `scripts/database_restore.sh` bzw.
 | Skript | Zweck |
 | --- | --- |
 | `scripts/init.sh` | Einmalige Erstinitialisierung: Standard-Secrets + JWT-Schlüssel |
-| `scripts/build_local_images.sh` | Baut die `:local`-Images für Backend/Frontend |
+| `scripts/build_local_images.sh` | Baut das `:local`-Image (Backend mit eingebettetem Frontend) |
 | `scripts/database_create_backup_user.sh` | Legt den eingeschränkten Backup-Datenbankbenutzer an bzw. aktualisiert ihn |
 | `scripts/database_backup.sh` | Startet einen sofortigen Backup-Lauf im laufenden Container |
 | `scripts/database_restore.sh` | Spielt einen Dump in die Produktivdatenbank ein (`.sql.gz` / `.sql` / `.tgz`) |
-| `scripts/database_restore_test.sh` | Importiert einen Dump in eine wegwerfbare MySQL-Instanz und prüft ihn |
+| `scripts/database_restore_test.sh` | Startet den Restore-Test sofort im Dienst `restore-verify` (Import in wegwerfbare MySQL-Instanz, Abgleich mit Backup-Metadaten) |
 | `scripts/database_remove_db_volume.sh` | Löscht den lokalen Datenbank-Container und das Volume (mit Rückfrage) |
 
 ## 📚 Dokumentation

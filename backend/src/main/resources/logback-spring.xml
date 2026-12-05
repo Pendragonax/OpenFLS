@@ -2,11 +2,12 @@
     <include resource="org/springframework/boot/logging/logback/defaults.xml" />
     <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{HH:mm:ss.SSS} [%thread] %highlight(%-5level) %cyan(%logger{15}) - %msg%n%wEx</pattern>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %highlight(%-5level) %cyan(%logger{15}) - %msg%kvp%n%wEx</pattern>
         </encoder>
     </appender>
 
-    <property name="LOG_DIR" value="${openfls.logging.directory:-./logs}" />
+    <!-- Gleiche Quelle wie LogAdministrationService (openfls.logging.directory, Standard ./logs). -->
+    <springProperty scope="context" name="LOG_DIR" source="openfls.logging.directory" defaultValue="./logs" />
 
     <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
@@ -14,8 +15,8 @@
             <maxHistory>90</maxHistory>
             <totalSizeCap>5GB</totalSizeCap>
         </rollingPolicy>
-        <encoder>
-            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSZ} [%thread] %-5level %logger - %msg%n%wEx</pattern>
+        <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+            <layout class="de.vinz.openfls.logback.JsonLogLayout" />
         </encoder>
     </appender>
 
@@ -24,9 +25,10 @@
         <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
             <fileNamePattern>${LOG_DIR}/open-fls-backend-performance.%d{yyyy-MM-dd}.log</fileNamePattern>
             <maxHistory>90</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
         </rollingPolicy>
-        <encoder>
-            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSZ} [%thread] %-5level %logger - %msg%n</pattern>
+        <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+            <layout class="de.vinz.openfls.logback.JsonLogLayout" />
         </encoder>
     </appender>
 
@@ -38,14 +40,19 @@
             <maxHistory>365</maxHistory>
             <totalSizeCap>2GB</totalSizeCap>
         </rollingPolicy>
-        <encoder>
-            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSZ} [%thread] %-5level %logger - %msg%n</pattern>
+        <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+            <layout class="de.vinz.openfls.logback.JsonLogLayout" />
         </encoder>
     </appender>
 
     <logger name="de.vinz.openfls.audit" level="INFO" additivity="false">
         <appender-ref ref="AUDIT" />
     </logger>
+
+    <!-- Framework-Rauschen: laufende Statistiken und Initialisierungsmeldungen ohne Diagnosewert. -->
+    <logger name="org.springframework.web.socket.config.WebSocketMessageBrokerStats" level="WARN" />
+    <logger name="org.springframework.web.servlet.DispatcherServlet" level="WARN" />
+    <logger name="org.apache.catalina.core.ContainerBase" level="WARN" />
 
     <root level="info">
         <appender-ref ref="console" />

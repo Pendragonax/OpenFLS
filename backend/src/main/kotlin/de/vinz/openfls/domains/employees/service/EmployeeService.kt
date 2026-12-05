@@ -10,6 +10,7 @@ import de.vinz.openfls.domains.employees.dto.EmployeeUpdateRoleResult
 import de.vinz.openfls.domains.employees.dto.EmployeeUpdateRequest
 import de.vinz.openfls.domains.employees.dto.EmployeeUpdateResult
 import de.vinz.openfls.domains.employees.dto.EmployeeDetailResponse
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.employees.entity.Employee
 import de.vinz.openfls.domains.employees.entity.EmployeeAccess
 import de.vinz.openfls.domains.employees.entity.Unprofessional
@@ -71,15 +72,16 @@ class EmployeeService(
         savedEmployee.unprofessionals = unprofessionals
         savedEmployee = employeeRepository.save(savedEmployee)
 
-        return EmployeeCreateResult.Success(EmployeeDetailResponse.from(savedEmployee))
+        return EmployeeCreateResult.Success(EmployeeDetailResponse.from(savedEmployee, showUsername = true))
     }
 
     @Transactional
     fun update(id: Long, request: EmployeeUpdateRequest): EmployeeUpdateResult {
         val employee = employeeRepository.findByIdOrNull(id) ?: return EmployeeUpdateResult.NotFound
+        if (employee.archived) return EmployeeUpdateResult.Archived
         val newUnprofessionals = unprofessionalService.buildEntitiesFromRequests(request.unprofessionals, employee)
             ?: return EmployeeUpdateResult.SponsorNotFound
-        val institutions = permissionService.getInstitutionsForRequests(request.permissions)
+        val institutions = permissionService.getInstitutionsForRequests(request.permissions.orEmpty())
             ?: return EmployeeUpdateResult.InstitutionNotFound
 
         employee.apply {
@@ -90,7 +92,7 @@ class EmployeeService(
             description = request.description
         }
 
-        val newPermissions = permissionService.convertToPermissions(request.permissions, employee, institutions)
+        val newPermissions = permissionService.convertToPermissions(request.permissions.orEmpty(), employee, institutions)
 
         // permissions and unprofessionals are persisted on their own, so the employee is saved without them
         employee.permissions = null
@@ -98,34 +100,38 @@ class EmployeeService(
         employee.unprofessionals = null
 
         val savedEmployee = employeeRepository.save(employee).apply {
+            // nicht mitgesendete Bereiche verlieren ihre Rechte (wie bei InstitutionService.update)
+            permissionService.deleteByEmployeeIdExceptInstitutionIds(this.id ?: 0, newPermissions.mapNotNull { it.id.institutionId }.toSet())
             permissions = savePermissions(this, newPermissions)
             permissions = permissionService.getAllEntitiesByEmployeeId(this.id ?: 0).toMutableSet()
             unprofessionals = saveUnprofessionals(this, newUnprofessionals)
         }
 
-        return EmployeeUpdateResult.Success(EmployeeDetailResponse.from(savedEmployee))
+        return EmployeeUpdateResult.Success(EmployeeDetailResponse.from(savedEmployee, showUsername = true))
     }
 
     @Transactional
     fun updateRole(id: Long, role: Int): EmployeeUpdateRoleResult {
         val employee = employeeRepository.findByIdOrNull(id) ?: return EmployeeUpdateRoleResult.NotFound
+        if (employee.archived) return EmployeeUpdateRoleResult.Archived
         if (!isValidRole(role))
             return EmployeeUpdateRoleResult.InvalidRole
 
         employee.access?.role = role
         StructuredLog.audit("employee.role.changed", "success", "employee", id.toString())
 
-        return EmployeeUpdateRoleResult.Success(EmployeeDetailResponse.from(employee))
+        return EmployeeUpdateRoleResult.Success(EmployeeDetailResponse.from(employee, showUsername = true))
     }
 
     @Transactional
     fun resetPassword(id: Long): EmployeePasswordResetResult {
         val employee = employeeRepository.findByIdOrNull(id) ?: return EmployeePasswordResetResult.NotFound
+        if (employee.archived) return EmployeePasswordResetResult.Archived
 
         employee.access?.let { it.password = passwordEncoder.encode(it.username).orEmpty() }
         StructuredLog.audit("employee.password.reset", "success", "employee", id.toString())
 
-        return EmployeePasswordResetResult.Success(EmployeeDetailResponse.from(employee))
+        return EmployeePasswordResetResult.Success(EmployeeDetailResponse.from(employee, showUsername = true))
     }
 
     @Transactional
@@ -134,18 +140,18 @@ class EmployeeService(
     }
 
     @Transactional(readOnly = true)
-    fun getAllEmployeeDetails(includeArchived: Boolean): List<EmployeeDetailResponse> {
+    fun getAllEmployeeDetails(includeArchived: Boolean, viewer: EmployeeViewer): List<EmployeeDetailResponse> {
         return employeeRepository.findAll()
             .filter { includeArchived || !it.archived }
             .sortedBy { it.lastname.lowercase() }
-            .map { EmployeeDetailResponse.from(it) }
+            .map { EmployeeDetailResponse.from(it, viewer.mayReadUsernameOf(it.id ?: 0)) }
     }
 
     @Transactional(readOnly = true)
-    fun getEmployeeDetailById(id: Long, includeArchived: Boolean): EmployeeDetailResponse? {
+    fun getEmployeeDetailById(id: Long, includeArchived: Boolean, viewer: EmployeeViewer): EmployeeDetailResponse? {
         val employee = employeeRepository.findByIdOrNull(id) ?: return null
 
-        return if (includeArchived || !employee.archived) EmployeeDetailResponse.from(employee) else null
+        return if (includeArchived || !employee.archived) EmployeeDetailResponse.from(employee, viewer.mayReadUsernameOf(id)) else null
     }
 
     @Transactional(readOnly = true)

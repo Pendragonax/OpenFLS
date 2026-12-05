@@ -59,6 +59,7 @@ class AuthenticationController(
                 }
                 ChangePasswordResult.EmployeeNotFound -> employeeNotFound()
                 ChangePasswordResult.WrongOldPassword -> wrongOldPassword()
+                ChangePasswordResult.WeakNewPassword -> weakNewPassword()
             }
         } catch (ex: Exception) {
             StructuredLog.error(logger, "authentication.password.change.failed", ex)
@@ -93,6 +94,11 @@ class AuthenticationController(
 
     private fun wrongOldPassword(): ResponseEntity<String> =
         ResponseEntity.status(HttpStatus.BAD_REQUEST).body("old password is wrong")
+
+    private fun weakNewPassword(): ResponseEntity<Map<String, String>> =
+        ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
+            mapOf("code" to "password.weak", "message" to "new password does not meet the rules (min. 9 characters, lower and upper case, digit, special character)")
+        )
 
     private fun userNotFound(): ResponseEntity<String> =
         ResponseEntity.status(HttpStatus.NOT_FOUND).body("user not found")

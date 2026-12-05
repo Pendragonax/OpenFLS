@@ -27,7 +27,7 @@ class HourReportMonthlySummaryControllerWebMvcTest {
     @MockitoBean
     lateinit var performanceLoggingService: PerformanceLoggingService
 
-    private val url = "/hour_reports/month_summary/2026/5/1/2/3"
+    private val url = "/api/hour_reports/month_summary/2026/5/1/2/3"
 
     @Test
     fun getMonthlySummary_returnsSummary() {

@@ -13,6 +13,7 @@ import de.vinz.openfls.domains.evaluations.dto.EvaluationUpdateRequest
 import de.vinz.openfls.domains.evaluations.dto.EvaluationUpdateResult
 import de.vinz.openfls.domains.evaluations.dto.EvaluationYearResponse
 import de.vinz.openfls.domains.evaluations.dto.EvaluationYearResult
+import de.vinz.openfls.domains.evaluations.dto.GoalEvaluationDto
 import de.vinz.openfls.domains.evaluations.dto.GoalEvaluationsYearResponse
 import de.vinz.openfls.domains.evaluations.entity.Evaluation
 import de.vinz.openfls.domains.evaluations.repository.EvaluationRepository
@@ -35,6 +36,18 @@ class EvaluationService(
     private val employeeService: EmployeeService,
     private val accessService: AccessService
 ) {
+
+    /** Die jeweils jüngste Evaluation (nach Datum, dann Anlage) je Ziel, nur mit Datum; Ziele ohne Evaluation fehlen. */
+    @Transactional(readOnly = true)
+    fun getLatestEvaluationsByGoalIds(goalIds: List<Long>): Map<Long, GoalEvaluationDto> {
+        if (goalIds.isEmpty()) {
+            return emptyMap()
+        }
+        return evaluationRepository.findGoalEvaluationDtosByGoalIds(goalIds).groupBy { it.goalId }.mapValues { (_, rows) -> rows.first() }
+    }
+
+    @Transactional(readOnly = true)
+    fun countEvaluationsByGoalId(goalId: Long): Long = evaluationRepository.countByGoalId(goalId)
 
     private enum class WriteAccess { ALLOWED, FORBIDDEN, CLIENT_ARCHIVED }
 
@@ -168,4 +181,6 @@ class EvaluationService(
 
         return GoalEvaluationsYearResponse(goal.id, goal.title, months)
     }
+
+    fun countEvaluationsByAssistancePlanId(assistancePlanId: Long): Long = evaluationRepository.countByAssistancePlanId(assistancePlanId)
 }

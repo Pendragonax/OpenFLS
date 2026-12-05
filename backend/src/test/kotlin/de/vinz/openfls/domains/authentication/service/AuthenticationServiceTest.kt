@@ -3,6 +3,7 @@ package de.vinz.openfls.domains.authentication.service
 import de.vinz.openfls.domains.authentication.dto.ChangePasswordRequest
 import de.vinz.openfls.domains.authentication.dto.ChangePasswordResult
 import de.vinz.openfls.domains.employees.service.EmployeeAccessService
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.employees.service.EmployeeService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -62,7 +63,7 @@ class AuthenticationServiceTest {
 
         // When
         val result = authenticationService.changePassword(
-            ChangePasswordRequest(oldPassword = "oldpassword", newPassword = "newpassword")
+            ChangePasswordRequest(oldPassword = "oldpassword", newPassword = "Newpass1!x")
         )
 
         // Then
@@ -77,7 +78,7 @@ class AuthenticationServiceTest {
 
         // When
         val result = authenticationService.changePassword(
-            ChangePasswordRequest(oldPassword = "wrongpw", newPassword = "newpassword")
+            ChangePasswordRequest(oldPassword = "wrongpw", newPassword = "Newpass1!x")
         )
 
         // Then
@@ -86,15 +87,31 @@ class AuthenticationServiceTest {
     }
 
     @Test
+    fun changePassword_weakNewPassword_returnsWeakNewPasswordWithoutSaving() {
+        // Given
+        whenever(employeeAccessService.getPasswordHashById(7L)).thenReturn("encoded-old")
+        whenever(passwordEncoder.matches("oldpassword", "encoded-old")).thenReturn(true)
+
+        // When
+        val results = listOf("Short1!a", "alllowercase1!", "ALLUPPERCASE1!", "NoDigitsHere!", "NoSpecial123A").map {
+            authenticationService.changePassword(ChangePasswordRequest(oldPassword = "oldpassword", newPassword = it))
+        }
+
+        // Then
+        assertThat(results).containsOnly(ChangePasswordResult.WeakNewPassword)
+        verify(employeeAccessService, org.mockito.kotlin.never()).changePassword(any(), any())
+    }
+
+    @Test
     fun changePassword_correctOldPassword_updatesAndReturnsSuccess() {
         // Given
         whenever(employeeAccessService.getPasswordHashById(7L)).thenReturn("encoded-old")
         whenever(passwordEncoder.matches("oldpassword", "encoded-old")).thenReturn(true)
-        whenever(passwordEncoder.encode("newpassword")).thenReturn("encoded-new")
+        whenever(passwordEncoder.encode("Newpass1!x")).thenReturn("encoded-new")
 
         // When
         val result = authenticationService.changePassword(
-            ChangePasswordRequest(oldPassword = "oldpassword", newPassword = "newpassword")
+            ChangePasswordRequest(oldPassword = "oldpassword", newPassword = "Newpass1!x")
         )
 
         // Then
@@ -105,7 +122,7 @@ class AuthenticationServiceTest {
     @Test
     fun getCurrentEmployee_unknownEmployee_returnsNull() {
         // Given
-        whenever(employeeService.getEmployeeDetailById(7L, true)).thenReturn(null)
+        whenever(employeeService.getEmployeeDetailById(7L, true, EmployeeViewer(7L, false))).thenReturn(null)
 
         // When
         val result = authenticationService.getCurrentEmployee()

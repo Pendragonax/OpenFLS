@@ -1,5 +1,6 @@
 package de.vinz.openfls.domains.categories
 
+import de.vinz.openfls.domains.categories.service.CategoryTemplateDeletionService
 import de.vinz.openfls.domains.categories.dto.CategoryTemplateDeleteResult
 import de.vinz.openfls.domains.categories.dto.CategoryTemplateUpdateResult
 import de.vinz.openfls.domains.categories.dto.CategoryTemplateWithCategoriesResponse
@@ -31,6 +32,9 @@ class CategoryTemplateControllerWebMvcTest {
     lateinit var categoryTemplateService: CategoryTemplateService
 
     @MockitoBean
+    lateinit var categoryTemplateDeletionService: CategoryTemplateDeletionService
+
+    @MockitoBean
     lateinit var performanceLoggingService: PerformanceLoggingService
 
     @Test
@@ -39,7 +43,7 @@ class CategoryTemplateControllerWebMvcTest {
         given(categoryTemplateService.getById(7L)).willReturn(null)
 
         // When
-        val result = mockMvc.get("/categories/7").andReturn()
+        val result = mockMvc.get("/api/categories/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -51,7 +55,7 @@ class CategoryTemplateControllerWebMvcTest {
         given(categoryTemplateService.update(any())).willReturn(CategoryTemplateUpdateResult.NotFound)
 
         // When
-        val result = mockMvc.put("/categories/7") {
+        val result = mockMvc.put("/api/categories/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"title":"T"}"""
         }.andReturn()
@@ -68,7 +72,7 @@ class CategoryTemplateControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.put("/categories/7") {
+        val result = mockMvc.put("/api/categories/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"title":"T","categories":[{"id":3,"title":"T","shortcut":"C"}]}"""
         }.andReturn()
@@ -86,7 +90,7 @@ class CategoryTemplateControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.put("/categories/7") {
+        val result = mockMvc.put("/api/categories/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"title":"T"}"""
         }.andReturn()
@@ -99,7 +103,7 @@ class CategoryTemplateControllerWebMvcTest {
     @Test
     fun update_pathIdDiffersFromRequestId_returnsBadRequest() {
         // When
-        val result = mockMvc.put("/categories/7") {
+        val result = mockMvc.put("/api/categories/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":8,"title":"T"}"""
         }.andReturn()
@@ -111,10 +115,10 @@ class CategoryTemplateControllerWebMvcTest {
     @Test
     fun delete_missingTemplate_returnsNotFound() {
         // Given
-        given(categoryTemplateService.delete(7L)).willReturn(CategoryTemplateDeleteResult.NotFound)
+        given(categoryTemplateDeletionService.delete(7L)).willReturn(CategoryTemplateDeleteResult.NotFound)
 
         // When
-        val result = mockMvc.delete("/categories/7").andReturn()
+        val result = mockMvc.delete("/api/categories/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -123,12 +127,12 @@ class CategoryTemplateControllerWebMvcTest {
     @Test
     fun delete_existingTemplate_returnsDeletedDto() {
         // Given
-        given(categoryTemplateService.delete(7L)).willReturn(
+        given(categoryTemplateDeletionService.delete(7L)).willReturn(
             CategoryTemplateDeleteResult.Success(CategoryTemplateWithCategoriesResponse(id = 7, title = "T"))
         )
 
         // When
-        val result = mockMvc.delete("/categories/7").andReturn()
+        val result = mockMvc.delete("/api/categories/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -138,7 +142,7 @@ class CategoryTemplateControllerWebMvcTest {
     @Test
     fun create_categoryWithoutTitle_returnsBadRequest() {
         // When
-        val result = mockMvc.post("/categories") {
+        val result = mockMvc.post("/api/categories") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"title":"T","categories":[{"title":"","shortcut":"C"}]}"""
         }.andReturn()
@@ -154,7 +158,7 @@ class CategoryTemplateControllerWebMvcTest {
             .willReturn(listOf(CategoryTemplateWithCategoriesResponse(id = 1, title = "Template")))
 
         // When
-        val result = mockMvc.get("/categories").andReturn()
+        val result = mockMvc.get("/api/categories").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)

@@ -52,7 +52,7 @@ class HourCorridorControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
 
         // When
-        val result = mockMvc.post("/hour_corridors") {
+        val result = mockMvc.post("/api/hour_corridors") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorCreateRequest(title = "5 bis 10", weeklyMinutesFrom = 300, weeklyMinutesTill = 600, hourTypeId = 1)
@@ -75,7 +75,7 @@ class HourCorridorControllerWebMvcTest {
         given(hourCorridorService.create(any())).willReturn(HourCorridorCreateResult.Success(response))
 
         // When
-        val result = mockMvc.post("/hour_corridors") {
+        val result = mockMvc.post("/api/hour_corridors") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorCreateRequest(title = "5 bis 10", weeklyMinutesFrom = 300, weeklyMinutesTill = 600, hourTypeId = 1)
@@ -95,7 +95,7 @@ class HourCorridorControllerWebMvcTest {
         given(hourCorridorService.create(any())).willReturn(HourCorridorCreateResult.InvalidRange("till before from"))
 
         // When
-        val result = mockMvc.post("/hour_corridors") {
+        val result = mockMvc.post("/api/hour_corridors") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorCreateRequest(title = "Ungültig", weeklyMinutesFrom = 600, weeklyMinutesTill = 300, hourTypeId = 1)
@@ -116,7 +116,7 @@ class HourCorridorControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.post("/hour_corridors") {
+        val result = mockMvc.post("/api/hour_corridors") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorCreateRequest(title = "5 bis 10", weeklyMinutesFrom = 300, weeklyMinutesTill = 600, hourTypeId = 9)
@@ -137,7 +137,7 @@ class HourCorridorControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.get("/hour_corridors").andReturn()
+        val result = mockMvc.get("/api/hour_corridors").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -151,7 +151,7 @@ class HourCorridorControllerWebMvcTest {
             listOf(HourCorridorResponse(id = 1, title = "5 bis 10", weeklyMinutesFrom = 300, weeklyMinutesTill = 600, hourTypeId = 1))
         )
 
-        val result = mockMvc.get("/hour_corridors").andReturn()
+        val result = mockMvc.get("/api/hour_corridors").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"title\":\"5 bis 10\"")
@@ -163,7 +163,7 @@ class HourCorridorControllerWebMvcTest {
             HourCorridorResponse(id = 3, title = "5 bis 10", weeklyMinutesFrom = 300, weeklyMinutesTill = 600, hourTypeId = 1)
         )
 
-        val result = mockMvc.get("/hour_corridors/3").andReturn()
+        val result = mockMvc.get("/api/hour_corridors/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":3")
@@ -173,7 +173,7 @@ class HourCorridorControllerWebMvcTest {
     fun getById_unknownCorridor_returnsNotFound() {
         given(hourCorridorService.getById(9L)).willReturn(null)
 
-        val result = mockMvc.get("/hour_corridors/9").andReturn()
+        val result = mockMvc.get("/api/hour_corridors/9").andReturn()
 
         assertThat(result.response.status).isEqualTo(404)
     }
@@ -185,7 +185,7 @@ class HourCorridorControllerWebMvcTest {
         given(hourCorridorService.countAssistancePlansByHourCorridorId(11L)).willReturn(2)
 
         // When
-        val result = mockMvc.get("/hour_corridors/count/assistance_plan/11").andReturn()
+        val result = mockMvc.get("/api/hour_corridors/count/assistance_plan/11").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -203,7 +203,7 @@ class HourCorridorControllerWebMvcTest {
         given(hourCorridorService.update(any())).willReturn(HourCorridorUpdateResult.Success(response))
 
         // When
-        val result = mockMvc.put("/hour_corridors/7") {
+        val result = mockMvc.put("/api/hour_corridors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorUpdateRequest(id = 7, title = "6 bis 12", weeklyMinutesFrom = 360, weeklyMinutesTill = 720, hourTypeId = 2)
@@ -221,7 +221,7 @@ class HourCorridorControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(true)
         given(hourCorridorService.update(any())).willReturn(HourCorridorUpdateResult.NotFound)
 
-        val result = mockMvc.put("/hour_corridors/7") {
+        val result = mockMvc.put("/api/hour_corridors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorUpdateRequest(id = 7, title = "6 bis 12", weeklyMinutesFrom = 360, weeklyMinutesTill = 720, hourTypeId = 2)
@@ -236,7 +236,7 @@ class HourCorridorControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(true)
         given(hourCorridorService.update(any())).willReturn(HourCorridorUpdateResult.InvalidRange("till before from"))
 
-        val result = mockMvc.put("/hour_corridors/7") {
+        val result = mockMvc.put("/api/hour_corridors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorUpdateRequest(id = 7, title = "6 bis 12", weeklyMinutesFrom = 720, weeklyMinutesTill = 360, hourTypeId = 2)
@@ -254,7 +254,7 @@ class HourCorridorControllerWebMvcTest {
             HourCorridorUpdateResult.HourTypeNotFound("hour type with id 9 not found")
         )
 
-        val result = mockMvc.put("/hour_corridors/7") {
+        val result = mockMvc.put("/api/hour_corridors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorUpdateRequest(id = 7, title = "6 bis 12", weeklyMinutesFrom = 360, weeklyMinutesTill = 720, hourTypeId = 9)
@@ -269,7 +269,7 @@ class HourCorridorControllerWebMvcTest {
     fun update_pathIdDiffersFromRequestId_returnsBadRequest() {
         given(accessService.isAdmin()).willReturn(true)
 
-        val result = mockMvc.put("/hour_corridors/8") {
+        val result = mockMvc.put("/api/hour_corridors/8") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorUpdateRequest(id = 7, title = "6 bis 12", weeklyMinutesFrom = 360, weeklyMinutesTill = 720, hourTypeId = 2)
@@ -284,7 +284,7 @@ class HourCorridorControllerWebMvcTest {
     fun update_nonAdmin_returnsForbidden() {
         given(accessService.isAdmin()).willReturn(false)
 
-        val result = mockMvc.put("/hour_corridors/7") {
+        val result = mockMvc.put("/api/hour_corridors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 HourCorridorUpdateRequest(id = 7, title = "6 bis 12", weeklyMinutesFrom = 360, weeklyMinutesTill = 720, hourTypeId = 2)
@@ -302,11 +302,11 @@ class HourCorridorControllerWebMvcTest {
         given(hourCorridorService.delete(3L)).willReturn(HourCorridorDeleteResult.Conflict(1))
 
         // When
-        val result = mockMvc.delete("/hour_corridors/3").andReturn()
+        val result = mockMvc.delete("/api/hour_corridors/3").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(409)
-        assertThat(result.response.contentAsString).contains("used by 1 assistance plans")
+        assertThat(result.response.contentAsString).contains("in use by 1 assistance plans")
     }
 
     @Test
@@ -314,7 +314,7 @@ class HourCorridorControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(true)
         given(hourCorridorService.delete(3L)).willReturn(HourCorridorDeleteResult.NotFound)
 
-        val result = mockMvc.delete("/hour_corridors/3").andReturn()
+        val result = mockMvc.delete("/api/hour_corridors/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(404)
     }
@@ -328,7 +328,7 @@ class HourCorridorControllerWebMvcTest {
             )
         )
 
-        val result = mockMvc.delete("/hour_corridors/3").andReturn()
+        val result = mockMvc.delete("/api/hour_corridors/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":3")
@@ -338,7 +338,7 @@ class HourCorridorControllerWebMvcTest {
     fun delete_nonAdmin_returnsForbidden() {
         given(accessService.isAdmin()).willReturn(false)
 
-        val result = mockMvc.delete("/hour_corridors/3").andReturn()
+        val result = mockMvc.delete("/api/hour_corridors/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(403)
         verify(hourCorridorService, never()).delete(any())

@@ -21,12 +21,6 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Run backend tests
-        working-directory: backend
-        run: |
-          chmod +x gradlew
-          ./gradlew clean build
-
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
@@ -47,6 +41,12 @@ jobs:
         working-directory: frontend
         run: |
           npm run build
+
+      - name: Run backend build (embeds the built frontend)
+        working-directory: backend
+        run: |
+          chmod +x gradlew
+          ./gradlew clean build
 
   publish-dev:
     runs-on: ubuntu-latest
@@ -73,22 +73,13 @@ jobs:
       - name: Build and push dev backend image
         uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: .
           file: backend/Dockerfile
           target: prod
           push: true
           tags: |
             ghcr.io/pendragonax/openfls-backend:dev
 
-      - name: Build and push dev frontend image
-        uses: docker/build-push-action@v6
-        with:
-          context: frontend
-          file: frontend/Dockerfile
-          target: prod
-          push: true
-          tags: |
-            ghcr.io/pendragonax/openfls-frontend:dev
 
 
   publish:
@@ -116,21 +107,10 @@ jobs:
       - name: Build and push prod backend image
         uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: .
           file: backend/Dockerfile
           target: prod
           push: true
           tags: |
             ghcr.io/pendragonax/openfls-backend:latest
             ghcr.io/pendragonax/openfls-backend:${{ steps.vars.outputs.version }}
-
-      - name: Build and push prod frontend image
-        uses: docker/build-push-action@v6
-        with:
-          context: frontend
-          file: frontend/Dockerfile
-          target: prod
-          push: true
-          tags: |
-            ghcr.io/pendragonax/openfls-frontend:latest
-            ghcr.io/pendragonax/openfls-frontend:${{ steps.vars.outputs.version }}

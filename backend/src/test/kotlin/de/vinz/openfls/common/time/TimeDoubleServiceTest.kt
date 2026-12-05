@@ -2,12 +2,26 @@ package de.vinz.openfls.common.time
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import java.util.Locale
 import java.util.stream.Stream
 
 class TimeDoubleServiceTest {
+    @Test
+    fun roundDoubleToTwoDigits_germanDefaultLocale_doesNotDependOnLocale() {
+        val original = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            assertThat(TimeDoubleService.roundDoubleToTwoDigits(0.30000000000000004)).isEqualTo(0.3)
+            assertThat(TimeDoubleService.sumTimeDoubles(1.4, 2.35)).isEqualTo(4.15)
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
     @ParameterizedTest
     @MethodSource("roundDoubleToTwoDigitsCases")
     fun roundDoubleToTwoDigits_fractionalDouble_expectedRounded(value: Double, expected: Double) {

@@ -1,0 +1,16 @@
+{
+  "name": "OpenFLS",
+  "short_name": "OpenFLS",
+  "description": "Dokumentation von Fachleistungsstunden",
+  "lang": "de",
+  "start_url": "/v2/",
+  "scope": "/v2/",
+  "display": "standalone",
+  "background_color": "#f3f2f1",
+  "theme_color": "#f3f2f1",
+  "icons": [
+    { "src": "/v2/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/v2/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/v2/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

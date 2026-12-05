@@ -2,6 +2,7 @@ package de.vinz.openfls.domains.employees.dto
 
 import de.vinz.openfls.domains.permissions.dto.PermissionRequest
 import jakarta.validation.constraints.NotEmpty
+import jakarta.validation.constraints.NotNull
 
 class EmployeeUpdateRequest {
     var id: Long = 0
@@ -18,7 +19,9 @@ class EmployeeUpdateRequest {
 
     var description: String = ""
 
-    var permissions: List<PermissionRequest> = listOf()
+    /** Vollständiger Stand: nicht enthaltene Bereiche verlieren ihre Rechte. Pflichtfeld, damit ein Weglassen nicht alles entzieht. */
+    @field:NotNull
+    var permissions: List<PermissionRequest>? = null
 
     var unprofessionals: List<UnprofessionalRequest> = listOf()
 }

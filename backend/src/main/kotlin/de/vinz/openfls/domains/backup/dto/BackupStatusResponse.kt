@@ -9,6 +9,8 @@ data class BackupStatusResponse(
     val lastRestoreTest: BackupRunResponse?,
     /** true when there is no successful backup within [BackupConfigResponse.maxAgeHours]. */
     val backupOverdue: Boolean,
+    /** true when the last automatic restore test is missing, failed or older than the allowed age. */
+    val restoreTestOverdue: Boolean,
     val maxAgeHours: Long,
     /** `ok`, `overdue`, `failed` or `unknown`. */
     val overall: String,

@@ -1,6 +1,7 @@
 package de.vinz.openfls.domains.employees
 
 import de.vinz.openfls.domains.employees.dto.EmployeeCreateResult
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.employees.dto.EmployeeDeleteResult
 import de.vinz.openfls.domains.employees.dto.EmployeeFavoriteResult
 import de.vinz.openfls.domains.employees.dto.EmployeePasswordResetResult
@@ -63,11 +64,11 @@ class EmployeeControllerWebMvcTest {
         val active = EmployeeDetailResponse(id = 1L, firstName = "Active", lastName = "Alpha")
         val archived = EmployeeDetailResponse(id = 2L, firstName = "Archived", lastName = "Zulu", archived = true)
         given(accessService.isAdmin()).willReturn(true)
-        given(employeeService.getAllEmployeeDetails(false)).willReturn(listOf(active))
-        given(employeeService.getAllEmployeeDetails(true)).willReturn(listOf(active, archived))
+        given(employeeService.getAllEmployeeDetails(false, EmployeeViewer(7L, true))).willReturn(listOf(active))
+        given(employeeService.getAllEmployeeDetails(true, EmployeeViewer(7L, true))).willReturn(listOf(active, archived))
 
         // When
-        val result = mockMvc.get("/employees?includeArchived=true").andReturn()
+        val result = mockMvc.get("/api/employees?includeArchived=true").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -80,25 +81,25 @@ class EmployeeControllerWebMvcTest {
         // Given
         val active = EmployeeDetailResponse(id = 1L, firstName = "Active", lastName = "Alpha")
         given(accessService.isAdmin()).willReturn(false)
-        given(employeeService.getAllEmployeeDetails(false)).willReturn(listOf(active))
+        given(employeeService.getAllEmployeeDetails(false, EmployeeViewer(7L, true))).willReturn(listOf(active))
 
         // When
-        val result = mockMvc.get("/employees?includeArchived=true").andReturn()
+        val result = mockMvc.get("/api/employees?includeArchived=true").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).doesNotContain("\"id\":2")
-        verify(employeeService, never()).getAllEmployeeDetails(true)
+        verify(employeeService, never()).getAllEmployeeDetails(true, EmployeeViewer(7L, true))
     }
 
     @Test
     fun getById_hiddenArchivedEmployee_returnsNotFound() {
         // Given
         given(accessService.isAdmin()).willReturn(false)
-        given(employeeService.getEmployeeDetailById(7L, false)).willReturn(null)
+        given(employeeService.getEmployeeDetailById(7L, false, EmployeeViewer(7L, false))).willReturn(null)
 
         // When
-        val result = mockMvc.get("/employees/7") {
+        val result = mockMvc.get("/api/employees/7") {
             accept = MediaType.APPLICATION_JSON
         }.andReturn()
 
@@ -149,7 +150,7 @@ class EmployeeControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
 
         // When
-        val result = mockMvc.put("/employees/3/1").andReturn()
+        val result = mockMvc.put("/api/employees/3/1").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(403)
@@ -163,7 +164,7 @@ class EmployeeControllerWebMvcTest {
         given(employeeService.updateRole(3L, 9)).willReturn(EmployeeUpdateRoleResult.InvalidRole)
 
         // When / Then
-        assertThat(mockMvc.put("/employees/3/9").andReturn().response.status).isEqualTo(400)
+        assertThat(mockMvc.put("/api/employees/3/9").andReturn().response.status).isEqualTo(400)
     }
 
     @Test
@@ -173,7 +174,7 @@ class EmployeeControllerWebMvcTest {
         given(employeeService.updateRole(3L, 1)).willReturn(EmployeeUpdateRoleResult.NotFound)
 
         // When / Then
-        assertThat(mockMvc.put("/employees/3/1").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.put("/api/employees/3/1").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -185,7 +186,7 @@ class EmployeeControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.put("/employees/3/2").andReturn()
+        val result = mockMvc.put("/api/employees/3/2").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -198,7 +199,7 @@ class EmployeeControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
 
         // When
-        val result = mockMvc.put("/employees/reset_password/3").andReturn()
+        val result = mockMvc.put("/api/employees/reset_password/3").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(403)
@@ -212,7 +213,31 @@ class EmployeeControllerWebMvcTest {
         given(employeeService.resetPassword(3L)).willReturn(EmployeePasswordResetResult.NotFound)
 
         // When / Then
-        assertThat(mockMvc.put("/employees/reset_password/3").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.put("/api/employees/reset_password/3").andReturn().response.status).isEqualTo(404)
+    }
+
+    @Test
+    fun archivedEmployee_changes_returnConflictWithCode() {
+        // Given
+        given(accessService.isAdmin()).willReturn(true)
+        given(accessService.canModifyEmployee()).willReturn(true)
+        given(employeeService.updateRole(3L, 2)).willReturn(EmployeeUpdateRoleResult.Archived)
+        given(employeeService.resetPassword(3L)).willReturn(EmployeePasswordResetResult.Archived)
+        given(employeeService.update(any(), any())).willReturn(EmployeeUpdateResult.Archived)
+
+        // When
+        val role = mockMvc.put("/api/employees/3/2").andReturn().response
+        val reset = mockMvc.put("/api/employees/reset_password/3").andReturn().response
+        val update = mockMvc.put("/api/employees/3") {
+            contentType = MediaType.APPLICATION_JSON
+            content = updateJson(id = 3)
+        }.andReturn().response
+
+        // Then
+        listOf(role, reset, update).forEach {
+            assertThat(it.status).isEqualTo(409)
+            assertThat(it.contentAsString).contains("\"code\":\"employee.archived\"")
+        }
     }
 
     @Test
@@ -221,9 +246,24 @@ class EmployeeControllerWebMvcTest {
         given(accessService.canModifyEmployee()).willReturn(true)
 
         // When
-        val result = mockMvc.put("/employees/3") {
+        val result = mockMvc.put("/api/employees/3") {
             contentType = MediaType.APPLICATION_JSON
             content = updateJson(id = 4)
+        }.andReturn()
+
+        // Then
+        assertThat(result.response.status).isEqualTo(400)
+    }
+
+    @Test
+    fun update_withoutPermissionsField_returnsBadRequest() {
+        // Given
+        given(accessService.canModifyEmployee()).willReturn(true)
+
+        // When
+        val result = mockMvc.put("/api/employees/3") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"id": 3, "firstName": "Max", "lastName": "Muster"}"""
         }.andReturn()
 
         // Then
@@ -236,7 +276,7 @@ class EmployeeControllerWebMvcTest {
         given(accessService.canModifyEmployee()).willReturn(false)
 
         // When
-        val result = mockMvc.put("/employees/3") {
+        val result = mockMvc.put("/api/employees/3") {
             contentType = MediaType.APPLICATION_JSON
             content = updateJson(id = 3)
         }.andReturn()
@@ -252,7 +292,7 @@ class EmployeeControllerWebMvcTest {
         given(employeeService.update(any(), any())).willReturn(EmployeeUpdateResult.NotFound)
 
         // When
-        val result = mockMvc.put("/employees/3") {
+        val result = mockMvc.put("/api/employees/3") {
             contentType = MediaType.APPLICATION_JSON
             content = updateJson(id = 3)
         }.andReturn()
@@ -267,7 +307,7 @@ class EmployeeControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
 
         // When
-        val result = mockMvc.delete("/employees/3").andReturn()
+        val result = mockMvc.delete("/api/employees/3").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(403)
@@ -281,7 +321,7 @@ class EmployeeControllerWebMvcTest {
         given(employeeDeletionService.delete(3L)).willReturn(EmployeeDeleteResult.HasServices)
 
         // When / Then
-        assertThat(mockMvc.delete("/employees/3").andReturn().response.status).isEqualTo(409)
+        assertThat(mockMvc.delete("/api/employees/3").andReturn().response.status).isEqualTo(409)
     }
 
     @Test
@@ -291,7 +331,7 @@ class EmployeeControllerWebMvcTest {
         given(employeeDeletionService.delete(3L)).willReturn(EmployeeDeleteResult.NotFound)
 
         // When / Then
-        assertThat(mockMvc.delete("/employees/3").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.delete("/api/employees/3").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -303,7 +343,7 @@ class EmployeeControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.delete("/employees/3").andReturn()
+        val result = mockMvc.delete("/api/employees/3").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -316,7 +356,7 @@ class EmployeeControllerWebMvcTest {
         given(employeeFavoriteService.addAssistancePlanFavorite(7L, 12L)).willReturn(EmployeeFavoriteResult.Success)
 
         // When
-        val result = mockMvc.post("/employees/assistance_plan/favorite/12").andReturn()
+        val result = mockMvc.post("/api/employees/assistance_plan/favorite/12").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -330,10 +370,10 @@ class EmployeeControllerWebMvcTest {
             .willReturn(EmployeeFavoriteResult.AssistancePlanNotFound)
 
         // When / Then
-        assertThat(mockMvc.post("/employees/assistance_plan/favorite/12").andReturn().response.status).isEqualTo(400)
+        assertThat(mockMvc.post("/api/employees/assistance_plan/favorite/12").andReturn().response.status).isEqualTo(400)
     }
 
-    private fun postCreate() = mockMvc.post("/employees") {
+    private fun postCreate() = mockMvc.post("/api/employees") {
         contentType = MediaType.APPLICATION_JSON
         content = """
             {
@@ -344,5 +384,5 @@ class EmployeeControllerWebMvcTest {
         """.trimIndent()
     }.andReturn()
 
-    private fun updateJson(id: Long) = """{"id": $id, "firstName": "Max", "lastName": "Muster"}"""
+    private fun updateJson(id: Long) = """{"id": $id, "firstName": "Max", "lastName": "Muster", "permissions": []}"""
 }

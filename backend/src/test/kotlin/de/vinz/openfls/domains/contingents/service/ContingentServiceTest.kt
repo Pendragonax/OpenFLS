@@ -53,6 +53,78 @@ class ContingentServiceTest {
     }
 
     @Test
+    fun create_overlapsContingentOfSameEmployeeInSameInstitution_returnsOverlap() {
+        // Given
+        val dto = createRequest(start = LocalDate.of(2024, 6, 1), end = null, employeeId = 5, institutionId = 7)
+        val employee = Employee(id = 5)
+        val institution = Institution(id = 7)
+        whenever(employeeService.getEntityById(5)).thenReturn(employee)
+        whenever(institutionService.getEntityById(7)).thenReturn(institution)
+        whenever(contingentRepository.findAllByEmployeeId(5)).thenReturn(
+            listOf(Contingent(id = 1, start = LocalDate.of(2024, 1, 1), end = LocalDate.of(2024, 6, 1), weeklyMinutes = 600, employee = employee, institution = institution))
+        )
+
+        // When / Then
+        assertThat(contingentService.create(dto)).isInstanceOf(ContingentCreateResult.Overlap::class.java)
+        verify(contingentRepository, org.mockito.kotlin.never()).save(any<Contingent>())
+    }
+
+    @Test
+    fun create_overlapInOtherInstitutionOrAdjacentPeriod_isAllowed() {
+        // Given
+        val employee = Employee(id = 5)
+        val institution = Institution(id = 7)
+        whenever(employeeService.getEntityById(5)).thenReturn(employee)
+        whenever(institutionService.getEntityById(7)).thenReturn(institution)
+        whenever(contingentRepository.findAllByEmployeeId(5)).thenReturn(
+            listOf(
+                // anderer Bereich, gleicher Zeitraum: erlaubt
+                Contingent(id = 1, start = LocalDate.of(2024, 1, 1), end = null, weeklyMinutes = 600, employee = employee, institution = Institution(id = 8)),
+                // gleicher Bereich, endet vor Beginn: erlaubt
+                Contingent(id = 2, start = LocalDate.of(2023, 1, 1), end = LocalDate.of(2024, 1, 31), weeklyMinutes = 600, employee = employee, institution = institution)
+            )
+        )
+        whenever(contingentRepository.save(any<Contingent>())).thenAnswer { it.arguments[0] }
+
+        // When
+        val result = contingentService.create(createRequest(start = LocalDate.of(2024, 2, 1), employeeId = 5, institutionId = 7))
+
+        // Then
+        assertThat(result).isInstanceOf(ContingentCreateResult.Success::class.java)
+    }
+
+    @Test
+    fun update_ownPeriodIsNotAnOverlap_butAnotherOneInSameInstitutionIs() {
+        // Given
+        val employee = Employee(id = 5)
+        val institution = Institution(id = 7)
+        val own = Contingent(id = 3, start = LocalDate.of(2024, 1, 1), end = null, weeklyMinutes = 600, employee = employee, institution = institution)
+        val other = Contingent(id = 4, start = LocalDate.of(2023, 1, 1), end = LocalDate.of(2023, 12, 31), weeklyMinutes = 600, employee = employee, institution = institution)
+        whenever(contingentRepository.findById(3)).thenReturn(Optional.of(own))
+        whenever(employeeService.getEntityById(5)).thenReturn(employee)
+        whenever(institutionService.getEntityById(7)).thenReturn(institution)
+        whenever(contingentRepository.findAllByEmployeeId(5)).thenReturn(listOf(own, other))
+        whenever(contingentRepository.save(any<Contingent>())).thenAnswer { it.arguments[0] }
+
+        // When
+        val unchanged = contingentService.update(updateRequest(id = 3, start = LocalDate.of(2024, 1, 1), employeeId = 5, institutionId = 7))
+        val intoOther = contingentService.update(updateRequest(id = 3, start = LocalDate.of(2023, 6, 1), employeeId = 5, institutionId = 7))
+
+        // Then
+        assertThat(unchanged).isInstanceOf(ContingentUpdateResult.Success::class.java)
+        assertThat(intoOther).isInstanceOf(ContingentUpdateResult.Overlap::class.java)
+    }
+
+    @Test
+    fun create_weeklyMinutesOutOfRange_returnsInvalidMinutes() {
+        listOf(0.0, -1.0, 61.0).forEach { hours ->
+            assertThat(contingentService.create(createRequest(weeklyHours = hours)))
+                .isInstanceOf(ContingentCreateResult.InvalidMinutes::class.java)
+        }
+        verify(contingentRepository, org.mockito.kotlin.never()).save(any<Contingent>())
+    }
+
+    @Test
     fun create_validDto_returnsSavedDto() {
         // Given
         val dto = createRequest(
@@ -68,7 +140,7 @@ class ContingentServiceTest {
             id = 12,
             start = dto.start,
             end = dto.end,
-            weeklyServiceHours = dto.weeklyServiceHours,
+            weeklyMinutes = dto.weeklyMinutes,
             employee = employee,
             institution = institution
         )
@@ -167,7 +239,7 @@ class ContingentServiceTest {
             id = 9,
             start = dto.start,
             end = dto.end,
-            weeklyServiceHours = dto.weeklyServiceHours,
+            weeklyMinutes = dto.weeklyMinutes,
             employee = Employee(id = 2),
             institution = Institution(id = 3)
         )
@@ -234,11 +306,31 @@ class ContingentServiceTest {
     }
 
     @Test
-    fun getAll_unsortedEntities_returnsSortedByStart() {
+    fun getAll_admin_returnsAllSortedByStart() {
         // Given
-        val earlier = Contingent(id = 1, start = LocalDate.of(2024, 1, 1))
-        val later = Contingent(id = 2, start = LocalDate.of(2024, 3, 1))
+        val earlier = Contingent(id = 1, start = LocalDate.of(2024, 1, 1), employee = Employee(id = 3), institution = Institution(id = 8))
+        val later = Contingent(id = 2, start = LocalDate.of(2024, 3, 1), employee = Employee(id = 4), institution = Institution(id = 9))
+        whenever(accessService.isAdmin()).thenReturn(true)
+        whenever(accessService.getId()).thenReturn(99L)
         whenever(contingentRepository.findAll()).thenReturn(listOf(later, earlier))
+
+        // When
+        val result = contingentService.getAll()
+
+        // Then
+        assertThat(result.map { it.id }).containsExactly(1, 2)
+    }
+
+    @Test
+    fun getAll_nonAdmin_returnsOnlyOwnAndLedInstitutions() {
+        // Given
+        val own = Contingent(id = 1, start = LocalDate.of(2024, 1, 1), employee = Employee(id = 99), institution = Institution(id = 7))
+        val led = Contingent(id = 2, start = LocalDate.of(2024, 2, 1), employee = Employee(id = 4), institution = Institution(id = 8))
+        val foreign = Contingent(id = 3, start = LocalDate.of(2024, 3, 1), employee = Employee(id = 5), institution = Institution(id = 9))
+        whenever(accessService.isAdmin()).thenReturn(false)
+        whenever(accessService.getId()).thenReturn(99L)
+        whenever(accessService.getLeadingInstitutionIds()).thenReturn(listOf(8L))
+        whenever(contingentRepository.findAll()).thenReturn(listOf(foreign, led, own))
 
         // When
         val result = contingentService.getAll()
@@ -455,7 +547,7 @@ class ContingentServiceTest {
     ) = ContingentCreateRequest(
         start = start,
         end = end,
-        weeklyServiceHours = weeklyHours,
+        weeklyMinutes = (weeklyHours * 60).toInt(),
         employeeId = employeeId,
         institutionId = institutionId
     )
@@ -471,7 +563,7 @@ class ContingentServiceTest {
         id = id,
         start = start,
         end = end,
-        weeklyServiceHours = weeklyHours,
+        weeklyMinutes = (weeklyHours * 60).toInt(),
         employeeId = employeeId,
         institutionId = institutionId
     )
@@ -484,7 +576,7 @@ class ContingentServiceTest {
         return Contingent(
             id = id,
             start = LocalDate.of(2024, 1, 1),
-            weeklyServiceHours = 7.0,
+            weeklyMinutes = 420,
             employee = employee,
             institution = institution
         )

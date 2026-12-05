@@ -12,6 +12,6 @@ class ApplicationLifecycleLogger {
 
     @EventListener(ApplicationReadyEvent::class)
     fun applicationReady() {
-        logger.info("event_name=application.ready outcome=success")
+        StructuredLog.event(logger, "application.ready", "success")
     }
 }

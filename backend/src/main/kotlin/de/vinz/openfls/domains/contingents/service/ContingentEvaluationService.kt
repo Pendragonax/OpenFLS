@@ -4,14 +4,22 @@ import de.vinz.openfls.domains.absence.service.AbsenceService
 import de.vinz.openfls.architecture.InternalEntityApi
 import de.vinz.openfls.domains.absence.entity.Absence
 import de.vinz.openfls.domains.contingents.entity.Contingent
+import de.vinz.openfls.domains.contingents.dto.ContingentCsvMetric
+import de.vinz.openfls.domains.contingents.dto.ContingentEvaluationCsvResponse
 import de.vinz.openfls.domains.contingents.dto.ContingentEvaluationResponse
+import de.vinz.openfls.domains.contingents.dto.ContingentExpectedMinutesDto
 import de.vinz.openfls.domains.contingents.dto.ContingentServiceEntryDto
+import de.vinz.openfls.domains.contingents.dto.EmployeeContingentEvaluationDetailResponse
 import de.vinz.openfls.domains.contingents.dto.EmployeeContingentEvaluationResponse
+import de.vinz.openfls.domains.contingents.dto.EmployeeContingentEvaluationResult
 import de.vinz.openfls.domains.services.service.ServiceService
 import de.vinz.openfls.common.time.TimeDoubleService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlin.math.ceil
+import kotlin.math.max
 
 @Service
 class ContingentEvaluationService(
@@ -36,6 +44,91 @@ class ContingentEvaluationService(
             getEmployeeContingentEvaluations(year, contingents, services, yearlyAbsences)
 
         return ContingentEvaluationResponse(institutionId, employeeContingentEvaluations)
+    }
+
+    /** Auswertung nur einer Mitarbeiter:in in einem Bereich; dieselben Werte wie [generateContingentEvaluationFor], dazu das Soll bis [today] (nur im laufenden Jahr). */
+    @Transactional(readOnly = true)
+    fun getEmployeeEvaluationByInstitutionIdAndEmployeeIdAndYear(
+        institutionId: Long,
+        employeeId: Long,
+        year: Int,
+        includeArchivedEmployees: Boolean = false,
+        today: LocalDate = LocalDate.now()
+    ): EmployeeContingentEvaluationResult {
+        val contingents = contingentService.getAllEntitiesByInstitutionAndYear(institutionId, year)
+            .filter { it.employee?.id == employeeId && (includeArchivedEmployees || it.employee?.archived != true) }
+        if (contingents.isEmpty()) return EmployeeContingentEvaluationResult.NotFound
+
+        val services = serviceService.getContingentEvaluationServicesByInstitutionIdAndYear(institutionId, year)
+            .filter { it.employeeId == employeeId }
+            .map { ContingentServiceEntryDto(it.employeeId, it.start, it.minutes) }
+        val yearlyAbsences = absenceService.getAllEntitiesByYear(year)
+        val evaluation = getEmployeeContingentEvaluations(year, contingents, services, yearlyAbsences).single()
+
+        val isCurrentYear = today.year == year
+        return EmployeeContingentEvaluationResult.Success(
+            EmployeeContingentEvaluationDetailResponse(
+                institutionId = institutionId,
+                year = year,
+                month = today.monthValue,
+                evaluation = evaluation,
+                expectedMinutesMonth = if (isCurrentYear) expectedMinutes(today.withDayOfMonth(1), today, contingents, yearlyAbsences, employeeId) else null,
+                expectedMinutesYear = if (isCurrentYear) expectedMinutes(LocalDate.of(year, 1, 1), today, contingents, yearlyAbsences, employeeId) else null
+            )
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun getCsvByInstitutionIdAndYear(
+        institutionId: Long,
+        year: Int,
+        metric: ContingentCsvMetric,
+        includeArchivedEmployees: Boolean = false
+    ): ContingentEvaluationCsvResponse {
+        val evaluation = generateContingentEvaluationFor(year, institutionId, includeArchivedEmployees)
+        return ContingentEvaluationCsvResponse(
+            fileName = "kontingente_bereich_${institutionId}_${year}_${metric.fileName}.csv",
+            csv = ContingentEvaluationCsv.format(evaluation.employees, metric)
+        )
+    }
+
+    /**
+     * Soll bis zum Stichtag: Kontingentminuten vom Monatsanfang bzw. 1. Januar bis [until] (einschließlich),
+     * nur Arbeitstage und ohne Abwesenheitstage. Der Monat läuft bis zu seinem letzten Tag, darum wäre
+     * ein Vergleich mit dem ganzen Monatskontingent vor Monatsende immer zu niedrig.
+     */
+    @Transactional(readOnly = true)
+    fun getExpectedMinutesUntil(institutionId: Long, until: LocalDate): List<ContingentExpectedMinutesDto> {
+        val year = until.year
+        val contingentsByEmployeeId = contingentService.getAllEntitiesByInstitutionAndYear(institutionId, year)
+            .filter { it.employee != null && !it.employee!!.archived }
+            .groupBy { it.employee?.id ?: 0 }
+        val yearlyAbsences = absenceService.getAllEntitiesByYear(year)
+
+        return contingentsByEmployeeId.map { (employeeId, contingents) ->
+            ContingentExpectedMinutesDto(
+                employeeId = employeeId,
+                monthMinutes = expectedMinutes(until.withDayOfMonth(1), until, contingents, yearlyAbsences, employeeId),
+                yearMinutes = expectedMinutes(LocalDate.of(year, 1, 1), until, contingents, yearlyAbsences, employeeId)
+            )
+        }
+    }
+
+    private fun expectedMinutes(
+        from: LocalDate,
+        until: LocalDate,
+        contingents: List<Contingent>,
+        yearlyAbsences: List<Absence>,
+        employeeId: Long
+    ): Int {
+        val planned = contingentCalculationService.calculateContingentMinutesFor(from, until, contingents)
+        val absent = yearlyAbsences
+            .filter { it.employeeId == employeeId && !it.absenceDate.isBefore(from) && !it.absenceDate.isAfter(until) }
+            .map { it.absenceDate }
+            .distinct()
+            .sumOf { contingentCalculationService.calculateContingentMinutesForWorkdayBy(it, contingents) }
+
+        return max(0, planned - ceil(absent).toInt())
     }
 
     @InternalEntityApi

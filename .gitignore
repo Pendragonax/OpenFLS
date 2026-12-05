@@ -1,4 +1,9 @@
 logs/
+.DS_Store
+/docs/ui-concepts/
+/docs/ui-concepts-2/
+/docs/ui-concepts-3/
+/docs/ui-konzepte/
 # Local database dump directory only - not the "backup" domain source folders.
 /docker/backup/
 /backup/
@@ -6,7 +11,6 @@ logs/
 /backend/run.env
 ssl/
 secrets/
-.idea/
 .gradle/
 .kotlin/
 .angular/
@@ -33,7 +37,9 @@ target/
 .sts4-cache
 
 ### IntelliJ IDEA ###
-.idea
+# Nur geteilte Run-Konfigurationen werden versioniert.
+.idea/*
+!.idea/runConfigurations/
 *.iws
 *.iml
 *.ipr

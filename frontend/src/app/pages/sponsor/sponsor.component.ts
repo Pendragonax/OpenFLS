@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import {deleteFailureMessage} from '../../shared/helpers/delete-error';
 import {SponsorDto} from "../../shared/dtos/sponsor-dto.model";
 import {SponsorService} from "../../shared/services/sponsor.service";
 import {NgbModal} from "@ng-bootstrap/ng-bootstrap";
@@ -107,7 +108,7 @@ export class SponsorComponent extends TablePageComponent<SponsorDto, SponsorDto>
       .delete(value.id)
       .subscribe({
         next: () => this.handleSuccess("Kostenträger gelöscht"),
-        error: () => this.handleFailure("Fehler beim löschen")
+        error: (error) => this.handleFailure(deleteFailureMessage(error))
       })
   }
 

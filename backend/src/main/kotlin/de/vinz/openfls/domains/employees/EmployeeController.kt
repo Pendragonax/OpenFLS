@@ -1,7 +1,9 @@
 package de.vinz.openfls.domains.employees
 
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.employees.dto.EmployeeCreateRequest
 import de.vinz.openfls.domains.employees.dto.EmployeeCreateResult
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.employees.dto.EmployeeDeleteResult
 import de.vinz.openfls.domains.employees.dto.EmployeeFavoriteResult
 import de.vinz.openfls.domains.employees.dto.EmployeePasswordResetResult
@@ -64,6 +66,7 @@ class EmployeeController(
             when (val result = employeeService.updateRole(id, role)) {
                 is EmployeeUpdateRoleResult.Success -> ResponseEntity.ok(result.response)
                 EmployeeUpdateRoleResult.NotFound -> notFound()
+                EmployeeUpdateRoleResult.Archived -> archived()
                 EmployeeUpdateRoleResult.InvalidRole -> badRequest("role is invalid")
             }
         } catch (ex: Exception) {
@@ -84,6 +87,7 @@ class EmployeeController(
             when (val result = employeeService.resetPassword(id)) {
                 is EmployeePasswordResetResult.Success -> ResponseEntity.ok(result.response)
                 EmployeePasswordResetResult.NotFound -> notFound()
+                EmployeePasswordResetResult.Archived -> archived()
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
@@ -105,6 +109,7 @@ class EmployeeController(
             when (val result = employeeService.update(id, request)) {
                 is EmployeeUpdateResult.Success -> ResponseEntity.ok(result.response)
                 EmployeeUpdateResult.NotFound -> notFound()
+                EmployeeUpdateResult.Archived -> archived()
                 EmployeeUpdateResult.SponsorNotFound -> badRequest("sponsor not found")
                 EmployeeUpdateResult.InstitutionNotFound -> badRequest("institution not found")
             }
@@ -152,7 +157,7 @@ class EmployeeController(
             when (val result = employeeDeletionService.delete(id)) {
                 is EmployeeDeleteResult.Success -> ResponseEntity.ok(result.response)
                 EmployeeDeleteResult.NotFound -> notFound()
-                EmployeeDeleteResult.HasServices -> conflict("employee has service entries")
+                EmployeeDeleteResult.HasServices -> DeleteConflictResponse.inUse("employee", mapOf("service entries" to 1))
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
@@ -166,7 +171,7 @@ class EmployeeController(
         val startMs = System.currentTimeMillis()
 
         return try {
-            ResponseEntity.ok(employeeService.getAllEmployeeDetails(includeArchived && accessService.isAdmin()))
+            ResponseEntity.ok(employeeService.getAllEmployeeDetails(includeArchived && accessService.isAdmin(), viewer()))
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
         } finally {
@@ -179,7 +184,7 @@ class EmployeeController(
         val startMs = System.currentTimeMillis()
 
         return try {
-            val employee = employeeService.getEmployeeDetailById(id, accessService.isAdmin())
+            val employee = employeeService.getEmployeeDetailById(id, accessService.isAdmin(), viewer())
                 ?: return notFound()
             ResponseEntity.ok(employee)
         } catch (ex: Exception) {
@@ -197,6 +202,14 @@ class EmployeeController(
             EmployeeFavoriteResult.ClientNotFound -> badRequest("client not found")
         }
     }
+
+    private fun viewer() = EmployeeViewer(accessService.getId(), accessService.isAdmin())
+
+    /** 409 mit stabilem Code: archivierte Mitarbeitende sind schreibgeschützt, bis sie reaktiviert werden. */
+    private fun archived(): ResponseEntity<Map<String, String>> =
+        ResponseEntity.status(HttpStatus.CONFLICT).body(
+            mapOf("code" to "employee.archived", "message" to "employee is archived and cannot be changed")
+        )
 
     private fun notFound(): ResponseEntity<String> =
         ResponseEntity.status(HttpStatus.NOT_FOUND).body("employee not found")

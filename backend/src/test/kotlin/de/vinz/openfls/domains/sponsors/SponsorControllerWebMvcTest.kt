@@ -1,5 +1,6 @@
 package de.vinz.openfls.domains.sponsors
 
+import de.vinz.openfls.domains.sponsors.service.SponsorDeletionService
 import de.vinz.openfls.domains.sponsors.dto.SponsorDeleteResult
 import de.vinz.openfls.domains.sponsors.dto.SponsorResponse
 import de.vinz.openfls.domains.sponsors.service.SponsorService
@@ -31,6 +32,9 @@ class SponsorControllerWebMvcTest {
     lateinit var sponsorService: SponsorService
 
     @MockitoBean
+    lateinit var sponsorDeletionService: SponsorDeletionService
+
+    @MockitoBean
     lateinit var performanceLoggingService: PerformanceLoggingService
 
     @Test
@@ -39,7 +43,7 @@ class SponsorControllerWebMvcTest {
         given(sponsorService.getById(7L)).willReturn(null)
 
         // When
-        val result = mockMvc.get("/sponsors/7").andReturn()
+        val result = mockMvc.get("/api/sponsors/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -52,7 +56,7 @@ class SponsorControllerWebMvcTest {
         given(sponsorService.update(any())).willReturn(SponsorUpdateResult.NotFound)
 
         // When
-        val result = mockMvc.put("/sponsors/7") {
+        val result = mockMvc.put("/api/sponsors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"name":"Sponsor"}"""
         }.andReturn()
@@ -69,7 +73,7 @@ class SponsorControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.put("/sponsors/7") {
+        val result = mockMvc.put("/api/sponsors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"name":"Sponsor"}"""
         }.andReturn()
@@ -82,7 +86,7 @@ class SponsorControllerWebMvcTest {
     @Test
     fun update_pathIdDiffersFromRequestId_returnsBadRequest() {
         // When
-        val result = mockMvc.put("/sponsors/7") {
+        val result = mockMvc.put("/api/sponsors/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":8,"name":"Sponsor"}"""
         }.andReturn()
@@ -94,10 +98,10 @@ class SponsorControllerWebMvcTest {
     @Test
     fun delete_missingSponsor_returnsNotFound() {
         // Given
-        given(sponsorService.delete(7L)).willReturn(SponsorDeleteResult.NotFound)
+        given(sponsorDeletionService.delete(7L)).willReturn(SponsorDeleteResult.NotFound)
 
         // When
-        val result = mockMvc.delete("/sponsors/7").andReturn()
+        val result = mockMvc.delete("/api/sponsors/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -106,12 +110,12 @@ class SponsorControllerWebMvcTest {
     @Test
     fun delete_existingSponsor_returnsDeletedDto() {
         // Given
-        given(sponsorService.delete(7L)).willReturn(
+        given(sponsorDeletionService.delete(7L)).willReturn(
             SponsorDeleteResult.Success(SponsorWithUnprofessionalsResponse(id = 7, name = "Sponsor"))
         )
 
         // When
-        val result = mockMvc.delete("/sponsors/7").andReturn()
+        val result = mockMvc.delete("/api/sponsors/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -124,7 +128,7 @@ class SponsorControllerWebMvcTest {
         given(sponsorService.getAll()).willReturn(listOf(SponsorResponse(id = 1, name = "Sponsor")))
 
         // When
-        val result = mockMvc.get("/sponsors").andReturn()
+        val result = mockMvc.get("/api/sponsors").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)

@@ -347,7 +347,7 @@ class ContingentEvaluationServiceTest {
         id = id,
         start = start,
         end = end,
-        weeklyServiceHours = weeklyHours,
+        weeklyMinutes = (weeklyHours * 60).toInt(),
         employee = employee,
         institution = institution
     )

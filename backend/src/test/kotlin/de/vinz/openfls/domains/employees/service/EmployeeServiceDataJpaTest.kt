@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManagerFactory
 import de.vinz.openfls.testsupport.QueryCounter
 import de.vinz.openfls.domains.institutions.service.InstitutionLookupService
 import de.vinz.openfls.domains.employees.dto.EmployeeCreateAccessRequest
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.employees.dto.EmployeeCreateRequest
 import de.vinz.openfls.domains.employees.dto.EmployeeCreateResult
 import de.vinz.openfls.domains.employees.dto.EmployeePasswordResetResult
@@ -49,6 +50,8 @@ import java.time.LocalDate
     TestBeans::class
 )
 class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepository: UnprofessionalRepository) {
+
+    private val admin = EmployeeViewer(id = 1L, isAdmin = true)
 
     @Autowired
     lateinit var employeeService: EmployeeService
@@ -293,6 +296,65 @@ class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepo
     }
 
     @Test
+    fun update_permissionsNotInRequest_areRevoked() {
+        // Given
+        val kept = institutionRepository.save(Institution(name = "Kept"))
+        val dropped = institutionRepository.save(Institution(name = "Dropped"))
+        val existing = employeeRepository.save(Employee(firstname = "Old", lastname = "Name"))
+        listOf(kept, dropped).forEach { inst ->
+            permissionRepository.save(Permission().apply {
+                id.employeeId = existing.id
+                id.institutionId = inst.id
+                employee = existing
+                institution = inst
+                readEntries = true
+            })
+        }
+        val request = EmployeeUpdateRequest().apply {
+            id = existing.id!!
+            firstName = "Old"
+            lastName = "Name"
+            permissions = listOf(PermissionRequest(employeeId = existing.id!!, institutionId = kept.id!!, readEntries = true, writeEntries = true))
+        }
+
+        // When
+        val result = employeeService.update(existing.id!!, request)
+
+        // Then
+        val response = (result as EmployeeUpdateResult.Success).response
+        assertThat(response.permissions.map { it.institutionId }).containsExactly(kept.id)
+        assertThat(permissionRepository.findByEmployeeId(existing.id!!).map { it.id.institutionId }).containsExactly(kept.id)
+        assertThat(permissionRepository.findByEmployeeId(existing.id!!).single().writeEntries).isTrue
+    }
+
+    @Test
+    fun update_emptyPermissionList_revokesAllPermissions() {
+        // Given
+        val inst = institutionRepository.save(Institution(name = "Inst"))
+        val existing = employeeRepository.save(Employee(firstname = "Old", lastname = "Name"))
+        permissionRepository.save(Permission().apply {
+            id.employeeId = existing.id
+            id.institutionId = inst.id
+            employee = existing
+            institution = inst
+            readEntries = true
+        })
+        val request = EmployeeUpdateRequest().apply {
+            id = existing.id!!
+            firstName = "Old"
+            lastName = "Name"
+            permissions = emptyList()
+        }
+
+        // When
+        val result = employeeService.update(existing.id!!, request)
+
+        // Then
+        assertThat((result as EmployeeUpdateResult.Success).response.permissions).isEmpty()
+        assertThat(permissionRepository.findByEmployeeId(existing.id!!)).isEmpty()
+    }
+
+    @Test
     fun update_removedUnprofessional_isDeleted() {
         // Given
         val sponsor = sponsorRepository.save(Sponsor(name = "Sponsor"))
@@ -404,6 +466,31 @@ class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepo
     }
 
     @Test
+    fun archivedEmployee_updateRoleAndResetPasswordAndUpdate_areRejectedAndChangeNothing() {
+        // Given
+        val employee = employeeWithAccess(username = "olduser", password = "encoded-secret", role = 3)
+        employee.archived = true
+        employeeRepository.save(employee)
+
+        // When / Then
+        assertThat(employeeService.updateRole(employee.id!!, 2)).isEqualTo(EmployeeUpdateRoleResult.Archived)
+        assertThat(employeeService.resetPassword(employee.id!!)).isEqualTo(EmployeePasswordResetResult.Archived)
+        val request = EmployeeUpdateRequest().apply {
+            id = employee.id!!
+            firstName = "New"
+            lastName = "Name"
+            permissions = emptyList()
+        }
+        assertThat(employeeService.update(employee.id!!, request)).isEqualTo(EmployeeUpdateResult.Archived)
+        entityManager.flush()
+        entityManager.clear()
+        val access = employeeAccessRepository.findById(employee.id!!).get()
+        assertThat(access.role).isEqualTo(3)
+        assertThat(access.password).isEqualTo("encoded-secret")
+        assertThat(employeeRepository.findById(employee.id!!).get().firstname).isEqualTo("Old")
+    }
+
+    @Test
     fun deleteById_removesEmployeeAndAccess() {
         // Given
         val employee = employeeWithAccess(username = "olduser", password = "encoded-secret", role = 3)
@@ -425,7 +512,7 @@ class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepo
         employeeRepository.save(Employee(firstname = "Archived", lastname = "Zulu", archived = true))
 
         // When
-        val result = employeeService.getAllEmployeeDetails(includeArchived = false)
+        val result = employeeService.getAllEmployeeDetails(includeArchived = false, viewer = admin)
 
         // Then
         assertThat(result).hasSize(1)
@@ -439,7 +526,7 @@ class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepo
         employeeRepository.save(Employee(firstname = "Active", lastname = "alpha"))
 
         // When
-        val result = employeeService.getAllEmployeeDetails(includeArchived = true)
+        val result = employeeService.getAllEmployeeDetails(includeArchived = true, viewer = admin)
 
         // Then
         assertThat(result.map { it.lastName }).containsExactly("alpha", "Zulu")
@@ -452,11 +539,39 @@ class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepo
         employeeWithAccess(username = "olduser", password = "encoded-secret", role = 3)
 
         // When
-        val result = employeeService.getAllEmployeeDetails(includeArchived = false)
+        val result = employeeService.getAllEmployeeDetails(includeArchived = false, viewer = admin)
 
         // Then
         assertThat(result.single().access?.username).isEqualTo("olduser")
         assertThat(result.single().toString()).doesNotContain("encoded-secret")
+    }
+
+    @Test
+    fun getAllEmployees_username_onlyForAdminAndTheOwnRow() {
+        // Given
+        val own = employeeWithAccess(username = "ownuser", password = "encoded-secret", role = 3)
+        employeeWithAccess(username = "otheruser", password = "encoded-secret", role = 3)
+        val nonAdmin = EmployeeViewer(id = own.id!!, isAdmin = false)
+
+        // When
+        val asOwner = employeeService.getAllEmployeeDetails(includeArchived = false, viewer = nonAdmin)
+        val asAdmin = employeeService.getAllEmployeeDetails(includeArchived = false, viewer = admin)
+
+        // Then
+        assertThat(asOwner.associate { it.id to it.access?.username }).containsEntry(own.id, "ownuser").containsValue(null)
+        assertThat(asOwner.count { it.access?.username != null }).isEqualTo(1)
+        assertThat(asAdmin.mapNotNull { it.access?.username }).containsExactlyInAnyOrder("ownuser", "otheruser")
+    }
+
+    @Test
+    fun getEmployeeById_username_hiddenForOtherNonAdmin() {
+        // Given
+        val employee = employeeWithAccess(username = "someuser", password = "encoded-secret", role = 3)
+        val other = EmployeeViewer(id = employee.id!! + 1000, isAdmin = false)
+
+        // When / Then
+        assertThat(employeeService.getEmployeeDetailById(employee.id!!, includeArchived = false, viewer = other)?.access?.username).isNull()
+        assertThat(employeeService.getEmployeeDetailById(employee.id!!, includeArchived = false, viewer = admin)?.access?.username).isEqualTo("someuser")
     }
 
     @Test
@@ -465,8 +580,8 @@ class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepo
         val archived = employeeRepository.save(Employee(firstname = "Archived", lastname = "Alpha", archived = true))
 
         // When / Then
-        assertThat(employeeService.getEmployeeDetailById(archived.id!!, includeArchived = false)).isNull()
-        assertThat(employeeService.getEmployeeDetailById(archived.id!!, includeArchived = true)).isNotNull
+        assertThat(employeeService.getEmployeeDetailById(archived.id!!, includeArchived = false, viewer = admin)).isNull()
+        assertThat(employeeService.getEmployeeDetailById(archived.id!!, includeArchived = true, viewer = admin)).isNotNull
     }
 
     @Test
@@ -506,14 +621,14 @@ class EmployeeServiceDataJpaTest(@param:Autowired private val unprofessionalRepo
         entityManager.flush()
         entityManager.clear()
         val queryCounter = QueryCounter(entityManagerFactory)
-        val queriesForFewEmployees = queryCounter.count { employeeService.getAllEmployeeDetails(includeArchived = true) }
+        val queriesForFewEmployees = queryCounter.count { employeeService.getAllEmployeeDetails(includeArchived = true, viewer = admin) }
 
         repeat(17) { createDetailedEmployee(it + 3, institutionId, sponsorId) }
         entityManager.flush()
         entityManager.clear()
 
         // When
-        val queriesForManyEmployees = queryCounter.count { employeeService.getAllEmployeeDetails(includeArchived = true) }
+        val queriesForManyEmployees = queryCounter.count { employeeService.getAllEmployeeDetails(includeArchived = true, viewer = admin) }
 
         // Then
         assertThat(queriesForManyEmployees).isEqualTo(queriesForFewEmployees)

@@ -44,7 +44,7 @@ class Goal(
 
         @OneToMany(
                 mappedBy = "goal",
-                cascade = [CascadeType.ALL],
+                cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH],
                 fetch = FetchType.LAZY)
         var evaluations: MutableSet<Evaluation> = mutableSetOf(),
 

@@ -42,21 +42,19 @@ class Institution(
 
         @OneToMany(
                 mappedBy = "institution",
-                cascade = [CascadeType.REMOVE],
                 fetch = FetchType.LAZY
         )
         var assistancePlans: MutableSet<AssistancePlan>? = null,
 
         @OneToMany(
                 mappedBy = "institution",
-                cascade = [CascadeType.REMOVE],
                 fetch = FetchType.LAZY
         )
         var goals: MutableSet<Goal> = mutableSetOf(),
 
         @OneToMany(
                 mappedBy = "institution",
-                cascade = [CascadeType.ALL],
+                cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH],
                 fetch = FetchType.LAZY)
         var services: MutableSet<Service> = mutableSetOf()
 ) {

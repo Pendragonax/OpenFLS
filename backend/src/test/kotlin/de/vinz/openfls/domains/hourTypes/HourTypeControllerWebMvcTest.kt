@@ -1,5 +1,6 @@
 package de.vinz.openfls.domains.hourTypes
 
+import de.vinz.openfls.domains.hourTypes.service.HourTypeDeletionService
 import de.vinz.openfls.domains.hourTypes.dto.HourTypeDeleteResult
 import de.vinz.openfls.domains.hourTypes.dto.HourTypeResponse
 import de.vinz.openfls.domains.hourTypes.dto.HourTypeUpdateResult
@@ -30,6 +31,9 @@ class HourTypeControllerWebMvcTest {
     lateinit var hourTypeService: HourTypeService
 
     @MockitoBean
+    lateinit var hourTypeDeletionService: HourTypeDeletionService
+
+    @MockitoBean
     lateinit var performanceLoggingService: PerformanceLoggingService
 
     @Test
@@ -38,7 +42,7 @@ class HourTypeControllerWebMvcTest {
         given(hourTypeService.getById(7L)).willReturn(null)
 
         // When
-        val result = mockMvc.get("/hour_types/7").andReturn()
+        val result = mockMvc.get("/api/hour_types/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -51,7 +55,7 @@ class HourTypeControllerWebMvcTest {
         given(hourTypeService.update(any())).willReturn(HourTypeUpdateResult.NotFound)
 
         // When
-        val result = mockMvc.put("/hour_types/7") {
+        val result = mockMvc.put("/api/hour_types/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"title":"Standard"}"""
         }.andReturn()
@@ -68,7 +72,7 @@ class HourTypeControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.put("/hour_types/7") {
+        val result = mockMvc.put("/api/hour_types/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"title":"Standard","price":3.0}"""
         }.andReturn()
@@ -81,7 +85,7 @@ class HourTypeControllerWebMvcTest {
     @Test
     fun update_pathIdDiffersFromRequestId_returnsBadRequest() {
         // When
-        val result = mockMvc.put("/hour_types/7") {
+        val result = mockMvc.put("/api/hour_types/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":8,"title":"Standard"}"""
         }.andReturn()
@@ -93,10 +97,10 @@ class HourTypeControllerWebMvcTest {
     @Test
     fun delete_missingHourType_returnsNotFound() {
         // Given
-        given(hourTypeService.delete(7L)).willReturn(HourTypeDeleteResult.NotFound)
+        given(hourTypeDeletionService.delete(7L)).willReturn(HourTypeDeleteResult.NotFound)
 
         // When
-        val result = mockMvc.delete("/hour_types/7").andReturn()
+        val result = mockMvc.delete("/api/hour_types/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -105,12 +109,12 @@ class HourTypeControllerWebMvcTest {
     @Test
     fun delete_existingHourType_returnsDeletedDto() {
         // Given
-        given(hourTypeService.delete(7L)).willReturn(
+        given(hourTypeDeletionService.delete(7L)).willReturn(
             HourTypeDeleteResult.Success(HourTypeResponse(id = 7, title = "Standard", price = 3.0))
         )
 
         // When
-        val result = mockMvc.delete("/hour_types/7").andReturn()
+        val result = mockMvc.delete("/api/hour_types/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -123,7 +127,7 @@ class HourTypeControllerWebMvcTest {
         given(hourTypeService.getAll()).willReturn(listOf(HourTypeResponse(id = 1, title = "Standard", price = 1.0)))
 
         // When
-        val result = mockMvc.get("/hour_types").andReturn()
+        val result = mockMvc.get("/api/hour_types").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)

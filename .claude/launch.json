@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && ./gradlew bootRun --args='--spring.profiles.active=dev'"
+      ],
+      "port": 8081,
+      "url": "http://localhost:8081"
+    },
+    {
+      "name": "frontend-v2",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend-v2",
+        "run",
+        "dev"
+      ],
+      "port": 4300,
+      "url": "http://localhost:4300"
+    }
+  ]
+}

@@ -16,6 +16,12 @@ data class AssistancePlanPreviewResponse(
     val start: LocalDate,
     val end: LocalDate,
     val isActive: Boolean,
+    val phase: AssistancePlanPhase,
+    /** Tage bis zum Beginn, nur bei [AssistancePlanPhase.UPCOMING]. */
+    val daysUntilStart: Long?,
+    /** Tage bis zum letzten Tag des Plans (0 = endet heute), nur bei [AssistancePlanPhase.ACTIVE]. */
+    val daysUntilEnd: Long?,
+    val endWarning: AssistancePlanEndWarning,
     val isFavorite: Boolean,
     val hasIllegalHours: Boolean,
     val hourMode: AssistancePlanHourMode,
@@ -31,5 +37,7 @@ data class AssistancePlanPreviewResponse(
     val approvedHoursThisAssistancePlanTill: Double,
     val approvedHoursThisAssistancePlan: Double,
     val executedHoursThisAssistancePlan: Double,
-    val approvedHoursLeftThisAssistancePlan: Double
+    val approvedHoursLeftThisAssistancePlan: Double,
+    val hoursStatusThisYear: AssistancePlanHoursStatus,
+    val hoursStatusThisAssistancePlan: AssistancePlanHoursStatus
 )

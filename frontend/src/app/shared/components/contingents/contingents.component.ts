@@ -1,4 +1,5 @@
 import {Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges} from '@angular/core';
+import {deleteFailureMessage} from '../../../shared/helpers/delete-error';
 import {ContingentDto} from "../../dtos/contingent-dto.model";
 import {UntypedFormControl, UntypedFormGroup, Validators} from "@angular/forms";
 import {NgbModal} from "@ng-bootstrap/ng-bootstrap";
@@ -214,7 +215,8 @@ export class ContingentsComponent
   }
 
   initFormSubscriptions() {
-    this.hoursControl.valueChanges.subscribe(value => this.editValue.weeklyServiceHours = value);
+    // Das Feld erfasst Stunden (Dezimal); gespeichert werden ganze Minuten.
+    this.hoursControl.valueChanges.subscribe(value => this.editValue.weeklyMinutes = Math.round(Number(value ?? 0) * 60));
     this.startControl.valueChanges.subscribe(value => {
       if (value != null) {
         this.editValue.start = this.converter.formatDate(new Date(value.toString()));
@@ -247,7 +249,7 @@ export class ContingentsComponent
   }
 
   fillEditForm(value: ContingentDto) {
-    this.hoursControl.setValue(value.weeklyServiceHours);
+    this.hoursControl.setValue(value.weeklyMinutes / 60);
     this.startControl.setValue(value.start);
     this.endControl.setValue(value.end);
     this.institutionControl.setValue(value.institutionId);
@@ -352,7 +354,7 @@ export class ContingentsComponent
           this.updatedValueEvent.emit(value);
           this.handleSuccess("Kontingent gelöscht");
         },
-        error: () => this.handleFailure("Fehler beim löschen")
+        error: (error) => this.handleFailure(deleteFailureMessage(error))
       })
   }
 
@@ -379,7 +381,7 @@ export class ContingentsComponent
         case this.tableColumns[3]:
           return this.comparer.compare(a[2].end ?? "", b[2].end ?? "", isAsc);
         case this.tableColumns[4]:
-          return this.comparer.compare(a[2].weeklyServiceHours, b[2].weeklyServiceHours, isAsc);
+          return this.comparer.compare(a[2].weeklyMinutes, b[2].weeklyMinutes, isAsc);
         default:
           return 0;
       }

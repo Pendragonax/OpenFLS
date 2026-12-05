@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { UntypedFormControl, UntypedFormGroup } from "@angular/forms";
 import { UserService } from "../../shared/services/user.service";
+import { V2_BASE } from "../../shared/v2-link";
 import packageJson from "../../../../package.json";
 
 @Component({
@@ -13,6 +14,7 @@ export class LoginComponent implements OnInit {
   isSubmitting = false;
   loginFailed = false;
   version: string = packageJson.version;
+  v2LoginUrl = `${V2_BASE}/login`;
 
   loginForm = new UntypedFormGroup({
     username: new UntypedFormControl(''),

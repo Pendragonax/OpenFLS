@@ -300,10 +300,16 @@ Die vorhandenen Compose-Dateien haben folgende Bedeutung:
   oder Backup gegen einen dokumentierten Wiederherstellungsvorgang geprüft. Ein
   Backup gilt erst als belastbar, wenn seine Wiederherstellung regelmäßig
   erfolgreich erprobt wurde.
-- Das Produktionsziel ist, das Frontend künftig zusammen mit dem Backend
-  auszuliefern, statt einen separaten Frontend-Container zu betreiben. Bis diese
-  Migration ausdrücklich beauftragt ist, bleiben die bestehenden Container-
-  Grenzen erhalten.
+- Das Produktions-Frontend wird zusammen mit dem Backend ausgeliefert: Der
+  Angular-Build (`frontend/dist/openfls/browser`) wird von `./gradlew build`,
+  sofern vorhanden, in die Static Resources des Jars kopiert (das Frontend wird
+  von Gradle nicht selbst gebaut). Das Backend liefert die SPA unter `/` (mit
+  Fallback auf `index.html`) und die REST-API unter `/api` aus; es gibt keinen
+  separaten Frontend-Container und kein `openfls-frontend`-Image mehr. Das
+  Backend-Image wird aus dem Repository-Wurzelverzeichnis gebaut
+  (`backend/Dockerfile`). Nur die Entwicklung nutzt weiter `ng serve` im
+  Frontend-Container; dort bleibt CORS (`openfls.cors.*`) relevant, in Produktion
+  ist es abgeschaltet (Same-Origin).
 - Produktionsspezifische Optimierungen dürfen die lokale Entwicklung nicht
   unnötig erschweren; Unterschiede werden dokumentiert statt versteckt.
 
@@ -341,6 +347,21 @@ Nach jeder Änderung am Backend ist zusätzlich zu gezielten Tests immer ein
 vollständiger `./gradlew clean build` im Verzeichnis `backend/` auszuführen.
 Die Arbeit gilt erst als geprüft, wenn dieser Clean-Build ohne Fehler
 durchläuft; verbleibende Warnungen werden in der Übergabe dokumentiert.
+
+## Befunde (Backend und Frontend)
+
+- Auffälligkeiten, die bei der Arbeit sichtbar werden, aber nicht zum aktuellen Auftrag gehören (Fehler,
+  Inkonsistenzen, Sicherheits-/Datenschutzrisiken, toter Code, widersprüchliche Formate, fehlende Prüfungen),
+  werden **fortwährend gesucht und der Nutzer:in aufgezeigt**, nicht stillschweigend übergangen und nicht
+  ungefragt behoben.
+- Nach **Bestätigung durch den User** werden sie festgehalten: Backend in
+  [docs/backend-befunde.md](docs/backend-befunde.md), Frontend (Angular und `frontend-v2`) in
+  [docs/frontend-befunde.md](docs/frontend-befunde.md). Format, Nummerierung (`B<Nr>` bzw. `F<Nr>`) und Status
+  stehen in der jeweiligen Datei. Ohne Bestätigung wird nichts eingetragen.
+- Ein Eintrag nennt Fundstelle, Beobachtung, Risiko, bestehende Entschärfung und Vorschlag. Erledigte Befunde
+  bleiben stehen (Status „erledigt“). Ein Eintrag ist kein Auftrag; die Umsetzung braucht eine ausdrückliche
+  Freigabe.
+- Vor Arbeit in einem Bereich prüfen, ob dazu offene Befunde existieren, und sie bei der Planung erwähnen.
 
 ## Dokumentation und Entscheidungen
 

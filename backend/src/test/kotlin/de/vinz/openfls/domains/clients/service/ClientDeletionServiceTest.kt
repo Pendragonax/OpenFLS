@@ -1,5 +1,8 @@
 package de.vinz.openfls.domains.clients.service
 
+import de.vinz.openfls.domains.documents.service.CrisisPlanService
+import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanService
+import de.vinz.openfls.domains.services.service.ServiceService
 import de.vinz.openfls.domains.clientTasks.service.ClientTaskService
 import de.vinz.openfls.domains.clients.dto.ClientDeleteResult
 import de.vinz.openfls.domains.clients.entity.Client
@@ -29,12 +32,18 @@ class ClientDeletionServiceTest {
     private val employeeFavoriteService: EmployeeFavoriteService = mock()
     private val clientTaskService: ClientTaskService = mock()
     private val accessService: AccessService = mock()
+    private val assistancePlanService: AssistancePlanService = mock()
+    private val serviceService: ServiceService = mock()
+    private val crisisPlanService: CrisisPlanService = mock()
 
     private val clientDeletionService = ClientDeletionService(
         clientService,
         employeeService,
         employeeFavoriteService,
         clientTaskService,
+        assistancePlanService,
+        serviceService,
+        crisisPlanService,
         accessService
     )
 
@@ -58,6 +67,17 @@ class ClientDeletionServiceTest {
             verify(clientTaskService).deleteAllByClientId(eq(3L), eq(7L), eq("Anna Autorin"))
             verify(clientService).deleteById(3)
         }
+    }
+
+    @Test
+    fun delete_clientWithPlansOrServices_returnsInUseWithoutCleanup() {
+        whenever(clientService.getEntityById(3L)).thenReturn(Client(id = 3L))
+        whenever(assistancePlanService.countAssistancePlansByClientId(3L)).thenReturn(2)
+        whenever(serviceService.countServicesByClientId(3L)).thenReturn(5)
+
+        assertThat(clientDeletionService.delete(3L))
+            .isEqualTo(ClientDeleteResult.InUse(mapOf("assistance plans" to 2L, "services" to 5L)))
+        verifyNothingRemoved()
     }
 
     @Test

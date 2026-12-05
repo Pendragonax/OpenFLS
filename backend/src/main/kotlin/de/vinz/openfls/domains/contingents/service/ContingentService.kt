@@ -25,10 +25,18 @@ class ContingentService(
     private val accessService: AccessService
 ) {
 
+    companion object {
+        const val MIN_WEEKLY_MINUTES = 1
+        const val MAX_WEEKLY_MINUTES = 60 * 60
+    }
+
     @Transactional
     fun create(request: ContingentCreateRequest): ContingentCreateResult {
         if (request.end != null && request.start >= request.end) {
             return ContingentCreateResult.InvalidRange("end before start")
+        }
+        if (request.weeklyMinutes !in MIN_WEEKLY_MINUTES..MAX_WEEKLY_MINUTES) {
+            return ContingentCreateResult.InvalidMinutes("weekly minutes must be between $MIN_WEEKLY_MINUTES and $MAX_WEEKLY_MINUTES")
         }
         val employee = employeeService.getEntityById(request.employeeId)
             ?: return ContingentCreateResult.EmployeeNotFound("employee not found")
@@ -37,11 +45,14 @@ class ContingentService(
         }
         val institution = institutionService.getEntityById(request.institutionId)
             ?: return ContingentCreateResult.InstitutionNotFound("institution not found")
+        if (overlapsExisting(request.employeeId, request.institutionId, request.start, request.end, excludeId = null)) {
+            return ContingentCreateResult.Overlap("contingent overlaps another contingent of this employee in this institution")
+        }
 
         val entity = Contingent(
             start = request.start,
             end = request.end,
-            weeklyServiceHours = request.weeklyServiceHours,
+            weeklyMinutes = request.weeklyMinutes,
             employee = employee,
             institution = institution
         )
@@ -56,6 +67,9 @@ class ContingentService(
         if (request.end != null && request.start >= request.end) {
             return ContingentUpdateResult.InvalidRange("end before start")
         }
+        if (request.weeklyMinutes !in MIN_WEEKLY_MINUTES..MAX_WEEKLY_MINUTES) {
+            return ContingentUpdateResult.InvalidMinutes("weekly minutes must be between $MIN_WEEKLY_MINUTES and $MAX_WEEKLY_MINUTES")
+        }
         val employee = employeeService.getEntityById(request.employeeId)
             ?: return ContingentUpdateResult.EmployeeNotFound("employee not found")
         if (employee.archived) {
@@ -63,14 +77,27 @@ class ContingentService(
         }
         val institution = institutionService.getEntityById(request.institutionId)
             ?: return ContingentUpdateResult.InstitutionNotFound("institution not found")
+        if (overlapsExisting(request.employeeId, request.institutionId, request.start, request.end, excludeId = request.id)) {
+            return ContingentUpdateResult.Overlap("contingent overlaps another contingent of this employee in this institution")
+        }
 
         entity.start = request.start
         entity.end = request.end
-        entity.weeklyServiceHours = request.weeklyServiceHours
+        entity.weeklyMinutes = request.weeklyMinutes
         entity.employee = employee
         entity.institution = institution
 
         return ContingentUpdateResult.Success(ContingentResponse.from(contingentRepository.save(entity)))
+    }
+
+    /** Zeiträume (Ende offen = unbegrenzt, beide Grenzen inklusive) derselben Person im selben Bereich dürfen sich nicht überschneiden. */
+    private fun overlapsExisting(employeeId: Long, institutionId: Long, start: LocalDate, end: LocalDate?, excludeId: Long?): Boolean {
+        return contingentRepository.findAllByEmployeeId(employeeId).any {
+            it.id != excludeId &&
+                it.institution?.id == institutionId &&
+                it.start <= (end ?: LocalDate.MAX) &&
+                start <= (it.end ?: LocalDate.MAX)
+        }
     }
 
     @Transactional
@@ -83,8 +110,13 @@ class ContingentService(
 
     @Transactional(readOnly = true)
     fun getAll(): List<ContingentResponse> {
+        // Admin sieht alle, alle anderen nur eigene Kontingente und die der von ihnen geleiteten Bereiche.
+        val isAdmin = accessService.isAdmin()
+        val ownId = accessService.getId()
+        val leadingIds = if (isAdmin) emptyList() else accessService.getLeadingInstitutionIds()
         return contingentRepository.findAll()
             .map { ContingentResponse.from(it) }
+            .filter { isAdmin || it.employeeId == ownId || it.institutionId in leadingIds }
             .sortedBy { it.start }
     }
 

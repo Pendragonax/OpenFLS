@@ -38,7 +38,7 @@ class Client(
         var categoryTemplate: CategoryTemplate? = null,
 
         @OneToMany(
-                cascade = [CascadeType.ALL],
+                cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH],
                 mappedBy = "client",
                 fetch = FetchType.LAZY
         )
@@ -53,7 +53,7 @@ class Client(
 
         @OneToMany(
                 mappedBy = "client",
-                cascade = [CascadeType.ALL],
+                cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH],
                 fetch = FetchType.LAZY)
         var services: MutableSet<Service> = mutableSetOf(),
 

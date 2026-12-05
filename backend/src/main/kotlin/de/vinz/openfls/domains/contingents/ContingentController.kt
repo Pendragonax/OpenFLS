@@ -41,6 +41,8 @@ class ContingentController(
                 is ContingentCreateResult.EmployeeNotFound -> ResponseEntity.badRequest().body(result.message)
                 is ContingentCreateResult.EmployeeArchived -> ResponseEntity.badRequest().body(result.message)
                 is ContingentCreateResult.InstitutionNotFound -> ResponseEntity.badRequest().body(result.message)
+                is ContingentCreateResult.InvalidMinutes -> ResponseEntity.badRequest().body(result.message)
+                is ContingentCreateResult.Overlap -> overlap(result.message)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
@@ -62,6 +64,9 @@ class ContingentController(
             return contingentNotFound()
         if (!contingentService.canModifyContingent(id))
             return forbidden("no permission to update this contingent")
+        // auch der Ziel-Bereich muss geleitet werden, sonst ließe sich ein Kontingent in einen fremden Bereich verschieben
+        if (!accessService.isLeader(request.institutionId))
+            return forbidden("no permission to move this contingent to the institution")
 
         return try {
             when (val result = contingentService.update(request)) {
@@ -71,6 +76,8 @@ class ContingentController(
                 is ContingentUpdateResult.EmployeeNotFound -> ResponseEntity.badRequest().body(result.message)
                 is ContingentUpdateResult.EmployeeArchived -> ResponseEntity.badRequest().body(result.message)
                 is ContingentUpdateResult.InstitutionNotFound -> ResponseEntity.badRequest().body(result.message)
+                is ContingentUpdateResult.InvalidMinutes -> ResponseEntity.badRequest().body(result.message)
+                is ContingentUpdateResult.Overlap -> overlap(result.message)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
@@ -120,6 +127,9 @@ class ContingentController(
 
         return try {
             val contingent = contingentService.getById(id) ?: return contingentNotFound()
+            // Admin und Leitung des Bereichs sehen jedes Kontingent, alle anderen nur das eigene.
+            if (accessService.getId() != contingent.employeeId && !accessService.isLeader(contingent.institutionId))
+                return forbidden("no permission to get this contingent")
             ResponseEntity.ok(contingent)
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
@@ -135,6 +145,10 @@ class ContingentController(
     ): Any {
         // performance
         val startMs = System.currentTimeMillis()
+
+        // Admin und Leitung eines Bereichs der Person sehen jede Person, alle anderen nur sich selbst.
+        if (accessService.getId() != id && !accessService.canReadEmployee(id))
+            return forbidden("no permission to get the contingents of this employee")
 
         return try {
             ResponseEntity.ok(
@@ -158,6 +172,9 @@ class ContingentController(
         // performance
         val startMs = System.currentTimeMillis()
 
+        if (!accessService.isLeader(id))
+            return forbidden("no permission to get the contingents of this institution")
+
         return try {
             ResponseEntity.ok(
                 contingentService.getByInstitutionId(
@@ -174,6 +191,9 @@ class ContingentController(
 
     private fun contingentNotFound(): ResponseEntity<String> =
         ResponseEntity.status(HttpStatus.NOT_FOUND).body("contingent not found")
+
+    private fun overlap(message: String): ResponseEntity<Map<String, String>> =
+        ResponseEntity.status(HttpStatus.CONFLICT).body(mapOf("code" to "contingent.overlap", "message" to message))
 
     private fun forbidden(message: String): ResponseEntity<String> =
         ResponseEntity.status(HttpStatus.FORBIDDEN).body(message)

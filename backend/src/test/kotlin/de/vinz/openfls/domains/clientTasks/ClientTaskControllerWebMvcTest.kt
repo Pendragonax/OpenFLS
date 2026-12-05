@@ -57,7 +57,7 @@ class ClientTaskControllerWebMvcTest {
     fun create_success_returnsOk() {
         given(clientTaskService.create(createRequest)).willReturn(ClientTaskCreateResult.Success(taskResponse()))
 
-        val result = mockMvc.post("/client_tasks") {
+        val result = mockMvc.post("/api/client_tasks") {
             contentType = MediaType.APPLICATION_JSON
             content = createJson
         }.andReturn()
@@ -70,21 +70,21 @@ class ClientTaskControllerWebMvcTest {
     fun create_unknownClient_returnsNotFound() {
         given(clientTaskService.create(createRequest)).willReturn(ClientTaskCreateResult.ClientNotFound)
 
-        assertThat(status("/client_tasks", createJson)).isEqualTo(404)
+        assertThat(status("/api/client_tasks", createJson)).isEqualTo(404)
     }
 
     @Test
     fun create_blankTitle_returnsBadRequestWithoutCallingTheService() {
         val json = """{"clientId":3,"title":" ","description":"","dueDate":"2026-03-20"}"""
 
-        assertThat(status("/client_tasks", json)).isEqualTo(400)
+        assertThat(status("/api/client_tasks", json)).isEqualTo(400)
     }
 
     @Test
     fun getOpenTasksByClientId_returnsTheTasks() {
         given(clientTaskService.getOpenTasksByClientId(3L)).willReturn(listOf(taskResponse()))
 
-        val result = mockMvc.get("/client_tasks/client/3").andReturn()
+        val result = mockMvc.get("/api/client_tasks/client/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"title\":\"Bericht\"")
@@ -94,7 +94,7 @@ class ClientTaskControllerWebMvcTest {
     fun getOpenTasksByClientId_unknownClient_returnsNotFound() {
         given(clientTaskService.getOpenTasksByClientId(3L)).willReturn(null)
 
-        assertThat(mockMvc.get("/client_tasks/client/3").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/client_tasks/client/3").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -102,7 +102,7 @@ class ClientTaskControllerWebMvcTest {
         given(clientTaskService.complete(1L, completeRequest))
             .willReturn(ClientTaskCompleteResult.Success(taskResponse().copy(done = true, completionComment = "erledigt")))
 
-        val result = mockMvc.post("/client_tasks/1/complete") {
+        val result = mockMvc.post("/api/client_tasks/1/complete") {
             contentType = MediaType.APPLICATION_JSON
             content = completeJson
         }.andReturn()
@@ -115,21 +115,21 @@ class ClientTaskControllerWebMvcTest {
     fun complete_unknownTask_returnsNotFound() {
         given(clientTaskService.complete(1L, completeRequest)).willReturn(ClientTaskCompleteResult.NotFound)
 
-        assertThat(status("/client_tasks/1/complete", completeJson)).isEqualTo(404)
+        assertThat(status("/api/client_tasks/1/complete", completeJson)).isEqualTo(404)
     }
 
     @Test
     fun complete_alreadyCompleted_returnsConflict() {
         given(clientTaskService.complete(1L, completeRequest)).willReturn(ClientTaskCompleteResult.AlreadyCompleted)
 
-        assertThat(status("/client_tasks/1/complete", completeJson)).isEqualTo(409)
+        assertThat(status("/api/client_tasks/1/complete", completeJson)).isEqualTo(409)
     }
 
     @Test
     fun change_usesPathIdAndDedicatedActionEndpoint() {
         given(clientTaskService.update(1L, updateRequest)).willReturn(ClientTaskUpdateResult.Success(taskResponse()))
 
-        val result = mockMvc.put("/client_tasks/1/change") {
+        val result = mockMvc.put("/api/client_tasks/1/change") {
             contentType = MediaType.APPLICATION_JSON
             content = updateJson
         }.andReturn()
@@ -141,7 +141,7 @@ class ClientTaskControllerWebMvcTest {
     fun change_unknownTask_returnsNotFound() {
         given(clientTaskService.update(1L, updateRequest)).willReturn(ClientTaskUpdateResult.NotFound)
 
-        val result = mockMvc.put("/client_tasks/1/change") {
+        val result = mockMvc.put("/api/client_tasks/1/change") {
             contentType = MediaType.APPLICATION_JSON
             content = updateJson
         }.andReturn()
@@ -153,7 +153,7 @@ class ClientTaskControllerWebMvcTest {
     fun change_completedTask_returnsConflict() {
         given(clientTaskService.update(1L, updateRequest)).willReturn(ClientTaskUpdateResult.AlreadyCompleted)
 
-        val result = mockMvc.put("/client_tasks/1/change") {
+        val result = mockMvc.put("/api/client_tasks/1/change") {
             contentType = MediaType.APPLICATION_JSON
             content = updateJson
         }.andReturn()
@@ -169,7 +169,7 @@ class ClientTaskControllerWebMvcTest {
             )
         )
 
-        val result = mockMvc.get("/client_tasks/client/3/completed?page=1&size=10").andReturn()
+        val result = mockMvc.get("/api/client_tasks/client/3/completed?page=1&size=10").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"totalElements\":11")
@@ -180,7 +180,7 @@ class ClientTaskControllerWebMvcTest {
         given(clientTaskService.getCompletedTasksByClientId(3L, 0, 10))
             .willReturn(ClientTaskCompletedPageResult.ClientNotFound)
 
-        assertThat(mockMvc.get("/client_tasks/client/3/completed").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/client_tasks/client/3/completed").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -188,7 +188,7 @@ class ClientTaskControllerWebMvcTest {
         given(clientTaskService.getCompletedTasksByClientId(3L, 0, 500))
             .willReturn(ClientTaskCompletedPageResult.InvalidPagination)
 
-        val result = mockMvc.get("/client_tasks/client/3/completed?size=500").andReturn()
+        val result = mockMvc.get("/api/client_tasks/client/3/completed?size=500").andReturn()
 
         assertThat(result.response.status).isEqualTo(400)
     }
@@ -197,7 +197,7 @@ class ClientTaskControllerWebMvcTest {
     fun delete_removesTheTask() {
         given(clientTaskService.delete(1L)).willReturn(ClientTaskDeleteResult.Success(taskResponse()))
 
-        val result = mockMvc.delete("/client_tasks/1").andReturn()
+        val result = mockMvc.delete("/api/client_tasks/1").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":1")
@@ -207,21 +207,21 @@ class ClientTaskControllerWebMvcTest {
     fun delete_unknownTask_returnsNotFound() {
         given(clientTaskService.delete(1L)).willReturn(ClientTaskDeleteResult.NotFound)
 
-        assertThat(mockMvc.delete("/client_tasks/1").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.delete("/api/client_tasks/1").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
     fun getHistory_unknownTask_returnsNotFound() {
         given(clientTaskService.getAuditHistoryByTaskId(1L)).willReturn(null)
 
-        assertThat(mockMvc.get("/client_tasks/1/history").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/client_tasks/1/history").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
     fun getHistory_existingTask_returnsTheAuditTrail() {
         given(clientTaskService.getAuditHistoryByTaskId(1L)).willReturn(emptyList())
 
-        val result = mockMvc.get("/client_tasks/1/history").andReturn()
+        val result = mockMvc.get("/api/client_tasks/1/history").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).isEqualTo("[]")

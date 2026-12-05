@@ -23,6 +23,7 @@ describe('BackupComponent', () => {
     },
     lastRestoreTest: null,
     backupOverdue: false,
+    restoreTestOverdue: false,
     maxAgeHours: 26,
     overall: 'ok',
     nextExpectedBackup: '2026-08-31T00:30:00.000Z',

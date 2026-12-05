@@ -77,7 +77,7 @@ class ClientArchiveExportControllerWebMvcTest {
         given(clientArchiveExportService.getExportStatus(17L))
             .willReturn(ClientArchiveExportStatusResult.Success(readyStatus(17L)))
 
-        val result = mockMvc.get("/clients/17/archive/export").andReturn()
+        val result = mockMvc.get("/api/clients/17/archive/export").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"ready\":true")
@@ -87,7 +87,7 @@ class ClientArchiveExportControllerWebMvcTest {
     fun getExportStatus_withoutPermission_returnsForbidden() {
         given(clientArchiveExportService.getExportStatus(17L)).willReturn(ClientArchiveExportStatusResult.Forbidden)
 
-        assertThat(mockMvc.get("/clients/17/archive/export").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/clients/17/archive/export").andReturn().response.status).isEqualTo(403)
     }
 
     @Test
@@ -98,7 +98,7 @@ class ClientArchiveExportControllerWebMvcTest {
             )
         )
 
-        val result = mockMvc.get("/clients/17/archive/export/token-1").andReturn()
+        val result = mockMvc.get("/api/clients/17/archive/export/token-1").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=export.json")
@@ -110,10 +110,10 @@ class ClientArchiveExportControllerWebMvcTest {
         given(clientArchiveExportService.downloadExport(17L, "expired-token"))
             .willReturn(ClientArchiveExportDownloadResult.Gone("export unavailable"))
 
-        assertThat(mockMvc.get("/clients/17/archive/export/expired-token").andReturn().response.status).isEqualTo(410)
+        assertThat(mockMvc.get("/api/clients/17/archive/export/expired-token").andReturn().response.status).isEqualTo(410)
     }
 
-    private fun postExport(body: String) = mockMvc.post("/clients/17/archive/export") {
+    private fun postExport(body: String) = mockMvc.post("/api/clients/17/archive/export") {
         contentType = MediaType.APPLICATION_JSON
         content = body
     }.andReturn()

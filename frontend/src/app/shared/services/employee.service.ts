@@ -34,7 +34,7 @@ export class EmployeeService extends Base<EmployeeDto>{
   getActiveEmployeeSelections(): Observable<EmployeeSolo[]> {
     return this.getAll().pipe(
       map(values => values
-        .filter(value => !value.archived && !value.inactive)
+        .filter(value => !value.archived)
         .map(value => ({
           id: value.id,
           firstname: value.firstName,

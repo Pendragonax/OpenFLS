@@ -112,7 +112,6 @@ function createEmployee(archived: boolean): EmployeeDto {
   employee.archived = archived;
   employee.permissions = [];
   employee.unprofessionals = [];
-  employee.inactive = false;
   employee.access!.role = 1;
   return employee;
 }

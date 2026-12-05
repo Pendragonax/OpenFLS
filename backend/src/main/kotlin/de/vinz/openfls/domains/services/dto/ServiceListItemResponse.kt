@@ -14,6 +14,7 @@ data class ServiceListItemResponse(
     val title: String,
     val content: String,
     val groupService: Boolean,
+    val unfinished: Boolean,
     val archivedService: Boolean,
     val institution: InstitutionSummary,
     val employee: EmployeeSummary,
@@ -26,7 +27,7 @@ data class ServiceListItemResponse(
     companion object {
         fun from(source: ServiceWithRelationsProjection) = ServiceListItemResponse(
             source.id, source.start, source.end, source.minutes, source.title, source.content,
-            source.groupService, source.archivedService,
+            source.groupService, source.unfinished, source.archivedService,
             (source.institution as ServiceInstitutionProjection?)?.let { InstitutionSummary(it.id, it.name, it.email, it.phonenumber) }
                 ?: InstitutionSummary(0, "", "", ""),
             (source.employee as ServiceEmployeeProjection?)?.let { EmployeeSummary(it.id, it.firstname, it.lastname, it.email, it.phonenumber, it.description, it.archived) }

@@ -1,6 +1,7 @@
 package de.vinz.openfls.domains.employees.service
 
 import de.vinz.openfls.domains.employees.dto.EmployeeDeleteResult
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.employees.dto.EmployeeDetailResponse
 import de.vinz.openfls.domains.services.service.ServiceService
 import org.assertj.core.api.Assertions.assertThat
@@ -19,7 +20,7 @@ class EmployeeDeletionServiceTest {
     @Test
     fun delete_unknownEmployee_returnsNotFound() {
         // Given
-        whenever(employeeService.getEmployeeDetailById(5L, true)).thenReturn(null)
+        whenever(employeeService.getEmployeeDetailById(5L, true, EmployeeViewer(0, true))).thenReturn(null)
 
         // When
         val result = employeeDeletionService.delete(5L)
@@ -32,7 +33,7 @@ class EmployeeDeletionServiceTest {
     @Test
     fun delete_employeeWithServices_returnsHasServicesAndKeepsTheEmployee() {
         // Given
-        whenever(employeeService.getEmployeeDetailById(5L, true)).thenReturn(EmployeeDetailResponse(id = 5L))
+        whenever(employeeService.getEmployeeDetailById(5L, true, EmployeeViewer(0, true))).thenReturn(EmployeeDetailResponse(id = 5L))
         whenever(serviceService.countServicesByEmployeeId(5L)).thenReturn(3L)
 
         // When
@@ -47,7 +48,7 @@ class EmployeeDeletionServiceTest {
     fun delete_employeeWithoutServices_deletesAndReturnsTheDeletedEmployee() {
         // Given
         val employee = EmployeeDetailResponse(id = 5L, firstName = "Max")
-        whenever(employeeService.getEmployeeDetailById(5L, true)).thenReturn(employee)
+        whenever(employeeService.getEmployeeDetailById(5L, true, EmployeeViewer(0, true))).thenReturn(employee)
         whenever(serviceService.countServicesByEmployeeId(5L)).thenReturn(0L)
 
         // When

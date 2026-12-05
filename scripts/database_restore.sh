@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stellt ein Backup in die Produktivdatenbank wieder her. Dieses Skript stoppt
-# den Stack und ist deshalb ausschließlich für berechtigte Administration gedacht.
+# alle Dienste außer der Datenbank, legt sie neu an und ist deshalb ausschließlich für berechtigte Administration gedacht.
 
 set -euo pipefail
 
@@ -13,14 +13,16 @@ Usage:
 Options:
   -y, --yes              Skip interactive confirmation
   -f, --compose-file     Compose file path (overrides COMPOSE_FILE_PATH)
-      --stop-services    Deprecated (ignored; full stack restart is always used)
-  --no-pre-backup    Skip safety backup before restore
-  --skip-checksum    Skip SHA256 verification for .gz backups
+      --stop-services    Deprecated (ignored; all services except db are always stopped)
+      --no-pre-backup    Skip the mandatory safety backup of the current state
+                         (explicit opt-out; without it the restore aborts if the
+                         safety backup cannot be created and verified)
+      --skip-checksum    Skip SHA256 verification for .gz backups
   -h, --help             Show this help
 
 Environment:
   COMPOSE_FILE_PATH      Compose file path (optional; if empty, you can choose interactively)
-  RESTORE_STOP_SERVICES  Deprecated (ignored; full stack restart is always used)
+  RESTORE_STOP_SERVICES  Deprecated (ignored; all services except db are always stopped)
 EOF
 }
 
@@ -164,7 +166,7 @@ require_command tar
 [ -f "$COMPOSE_FILE_PATH" ] || die "compose file not found: $COMPOSE_FILE_PATH"
 [ -f "$SOURCE_FILE" ] || die "backup file not found: $SOURCE_FILE"
 if [ -n "$RESTORE_STOP_SERVICES" ]; then
-  warn "--stop-services/RESTORE_STOP_SERVICES is deprecated and ignored; full stack restart is always used"
+  warn "--stop-services/RESTORE_STOP_SERVICES is deprecated and ignored; all services except db are always stopped"
 fi
 
 # Validiert komprimierte Sicherungen standardmäßig vor jeder Wiederherstellung.
@@ -182,10 +184,24 @@ if [[ "$SOURCE_FILE" == *.sql.gz ]] && $VERIFY_CHECKSUM; then
   log "checksum verified for $SOURCE_FILE"
 fi
 
+# Prüft die Sicherung selbst, solange der laufende Stack noch unberührt ist:
+# ein beschädigtes oder abgeschnittenes Archiv darf nie zum Überschreiben führen.
+if [[ "$SOURCE_FILE" == *.sql.gz ]]; then
+  gzip -t "$SOURCE_FILE" || die "backup archive is corrupt (gzip -t failed): $SOURCE_FILE"
+  if ! gzip -dc "$SOURCE_FILE" | tail -c 4096 | grep -q -- '-- Dump completed'; then
+    if $VERIFY_CHECKSUM; then
+      die "backup looks truncated (no 'Dump completed' marker): $SOURCE_FILE"
+    fi
+    warn "no 'Dump completed' marker found in $SOURCE_FILE (checksum verification was skipped)"
+  fi
+elif [[ "$SOURCE_FILE" == *.tgz ]]; then
+  tar -tzf "$SOURCE_FILE" >/dev/null 2>&1 || die "backup archive is corrupt (tar -tzf failed): $SOURCE_FILE"
+fi
+
 # Fordert eine ausdrückliche Bestätigung, weil der folgende Ablauf den Stack neu startet.
 if ! $ASSUME_YES; then
   echo "Compose file: $COMPOSE_FILE_PATH"
-  echo "Restore will import '$SOURCE_FILE' into service 'db' and perform a full compose restart (down/up)."
+  echo "Restore will stop all services except 'db', recreate the database, import '$SOURCE_FILE' and start everything again."
   echo -n "Type 'restore' to continue: "
   read -r answer
   [ "$answer" = "restore" ] || {
@@ -194,39 +210,87 @@ if ! $ASSUME_YES; then
   }
 fi
 
-# Startet den Stack auch nach Fehlern wieder, damit die Anwendung nicht unnötig offline bleibt.
+# Merkt sich, ob der Stack bereits gestoppt wurde und welche Vorab-Sicherung
+# existiert, damit eine Fehlermeldung den sicheren Weg zurück nennen kann.
+STACK_STOPPED=false
+PRE_BACKUP_FILE=""
+
+# Bei einem Fehler wird der Stack bewusst NICHT wieder hochgefahren: nach dem
+# Stoppen kann die Datenbank halb importiert sein, und ein startendes Backend
+# würde darauf Flyway-Migrationen anwenden. Vor dem Stoppen gibt es nichts
+# zurückzunehmen.
 cleanup() {
   local exit_code="$1"
   if [ "$exit_code" -ne 0 ]; then
-    warn "restore failed or interrupted; bringing stack up with compose file: $COMPOSE_FILE_PATH"
-    compose up -d || true
+    if $STACK_STOPPED; then
+      warn "RESTORE FAILED - the database may be in an inconsistent state."
+      warn "The application stack was NOT started again (only the db service may still be running)."
+      if [ -n "$PRE_BACKUP_FILE" ]; then
+        warn "State before the restore: $PRE_BACKUP_FILE"
+        warn "Roll back with: COMPOSE_FILE_PATH=$COMPOSE_FILE_PATH scripts/database_restore.sh --no-pre-backup $PRE_BACKUP_FILE"
+      else
+        warn "No safety backup of the previous state exists. Retry with a valid backup file."
+      fi
+    else
+      warn "restore aborted before the stack was touched; nothing was changed"
+    fi
   fi
   exit "$exit_code"
 }
 trap 'cleanup $?' EXIT
 
-# Erstellt standardmäßig eine Sicherung des aktuellen Stands vor dem Überschreiben.
-# Läuft der Backup-Dienst nicht (z. B. gestoppter Stack oder nach 'down -v'),
-# wird der Schritt mit Warnung übersprungen - ein Restore soll daran nicht
-# scheitern. Wer den Schritt gar nicht will, nutzt --no-pre-backup.
+# Fragt MySQL (root) im db-Container; leer, wenn die Datenbank nicht antwortet.
+db_table_count() {
+  compose exec -T db sh -c \
+    'MYSQL_PWD="$(cat /run/secrets/db_root_password)" mysql -N -uroot -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = \"$MYSQL_DATABASE\""' \
+    2>/dev/null | tr -d '[:space:]' || true
+}
+
+# Verbindliche Vorab-Sicherung des aktuellen Stands. Sie zählt nur, wenn der
+# Backup-Dienst danach einen erfolgreichen Lauf meldet, dessen run_id sich vom
+# Stand davor unterscheidet (ein übersprungener Lauf wegen Sperre oder ein alter
+# Erfolg reicht nicht; bewusst kein Uhrenvergleich zwischen Host und Container).
+# Ausnahmen: eine leere Datenbank (Neuaufbau, wird zuerst geprüft) oder das
+# ausdrückliche --no-pre-backup.
 if $DO_PRE_BACKUP; then
   pre_backup_script="$(cd "$(dirname "$0")" && pwd)/database_backup.sh"
   [ -f "$pre_backup_script" ] || pre_backup_script="scripts/database_backup.sh"
-  if [ -z "$(compose ps -q backup 2>/dev/null)" ]; then
-    warn "backup service is not running - skipping the pre-restore safety backup"
-    warn "make sure an independent copy of the current database exists before continuing"
-  elif [ ! -f "$pre_backup_script" ]; then
-    warn "pre-backup script not found ($pre_backup_script) - skipping the pre-restore safety backup"
-  else
+  status_file="$(dirname "$COMPOSE_FILE_PATH")/backup/status/latest.json"
+
+  if [ -n "$(compose ps -q db 2>/dev/null)" ] && [ "$(db_table_count)" = "0" ]; then
+    log "database is empty - no safety backup needed"
+  elif [ -n "$(compose ps -q backup 2>/dev/null)" ]; then
+    [ -f "$pre_backup_script" ] || die "pre-backup script not found: $pre_backup_script (use --no-pre-backup to skip explicitly)"
+    run_id_before=""
+    [ -r "$status_file" ] && run_id_before="$(sed -n 's/.*"run_id":"\([^"]*\)".*/\1/p' "$status_file")"
     log "creating pre-restore safety backup"
     COMPOSE_FILE_PATH="$COMPOSE_FILE_PATH" "$pre_backup_script" \
-      || warn "pre-restore safety backup failed - continuing with the restore as requested"
+      || die "pre-restore safety backup failed - nothing was changed (use --no-pre-backup to skip explicitly)"
+    [ -r "$status_file" ] || die "backup status file not readable: $status_file (use --no-pre-backup to skip explicitly)"
+    status_json="$(<"$status_file")"
+    status_outcome="$(printf '%s' "$status_json" | sed -n 's/.*"outcome":"\([^"]*\)".*/\1/p')"
+    status_run_id="$(printf '%s' "$status_json" | sed -n 's/.*"run_id":"\([^"]*\)".*/\1/p')"
+    PRE_BACKUP_FILE="$(printf '%s' "$status_json" | sed -n 's/.*"backup_file":"\([^"]*\)".*/\1/p')"
+    if [ "$status_outcome" != "success" ] || [ -z "$status_run_id" ] || [ "$status_run_id" = "$run_id_before" ]; then
+      die "no new successful safety backup was recorded (latest status: ${status_outcome:-unknown}, run ${status_run_id:-unknown}) - nothing was changed (use --no-pre-backup to skip explicitly)"
+    fi
+    PRE_BACKUP_FILE="$(dirname "$COMPOSE_FILE_PATH")/backup/$PRE_BACKUP_FILE"
+    log "safety backup verified: $PRE_BACKUP_FILE"
+  else
+    die "cannot create the safety backup (backup service is not running) - start the stack, or use --no-pre-backup to skip explicitly"
   fi
 fi
 
-# Stoppt den Stack, startet nur MySQL und wartet anschließend auf dessen Bereitschaft.
-log "stopping complete compose stack"
-compose down
+# Nur die Dienste stoppen, nicht den ganzen Stack abbauen: db bleibt (kürzerer
+# Ausfall, Netz und Volumes bleiben). Auch backup und restore-verify werden
+# gestoppt, damit sie nicht mitten im Restore einen halben Stand sichern/testen.
+log "stopping all services except db"
+STACK_STOPPED=true
+other_services="$(compose config --services | grep -vx db || true)"
+if [ -n "$other_services" ]; then
+  # shellcheck disable=SC2086
+  compose stop $other_services
+fi
 
 log "starting database service for restore"
 compose up -d db
@@ -242,11 +306,12 @@ until compose exec -T db sh -c 'MYSQL_PWD="$(cat /run/secrets/db_root_password)"
   sleep 2
 done
 
-# Stellt das Zielschema sicher - der Dump enthält kein CREATE DATABASE, und nach
-# 'down -v' kann die Datenbank leer oder frisch initialisiert sein.
-log "ensuring target database exists"
+# Legt das Zielschema neu an: so bleiben keine Tabellen eines neueren Schemas
+# zurück, die nicht im Dump stehen (der Dump enthält kein CREATE DATABASE).
+# Rechte des Anwendungs- und Backup-Kontos hängen am Schemanamen und bleiben.
+log "recreating target database"
 compose exec -T db sh -c \
-  'MYSQL_PWD="$(cat /run/secrets/db_root_password)" mysql -uroot -e "CREATE DATABASE IF NOT EXISTS \`${MYSQL_DATABASE}\`"'
+  'MYSQL_PWD="$(cat /run/secrets/db_root_password)" mysql -uroot -e "DROP DATABASE IF EXISTS \`${MYSQL_DATABASE}\`; CREATE DATABASE \`${MYSQL_DATABASE}\`"'
 
 # Importiert abhängig vom Dateiformat in die konfigurierte Produktivdatenbank.
 log "restoring database from $SOURCE_FILE"
@@ -265,7 +330,7 @@ else
 fi
 
 # Bringt nach erfolgreichem Import alle Dienste wieder online.
-log "starting complete compose stack"
+log "starting all services"
 compose up -d
 
 log "restore finished successfully"

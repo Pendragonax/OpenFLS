@@ -15,6 +15,7 @@ import org.springframework.security.core.Authentication
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker
+import java.time.Instant
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer
 
@@ -37,7 +38,7 @@ class StompWebSocketConfiguration(
         // configureClientInboundChannel) - es werden keine Cookies ausgewertet,
         // CSWSH ist damit nicht moeglich.
         val origins = allowedOriginPatterns.ifEmpty { listOf("*") }
-        registry.addEndpoint("/ws").setAllowedOriginPatterns(*origins.toTypedArray())
+        registry.addEndpoint("/api/ws").setAllowedOriginPatterns(*origins.toTypedArray())
     }
 
     override fun configureClientInboundChannel(registration: ChannelRegistration) {
@@ -49,9 +50,13 @@ class StompWebSocketConfiguration(
                     val jwt = runCatching { jwtDecoder.decode(rawToken) }.getOrNull() ?: return null
                     val authorities = (jwt.getClaimAsStringList("roles") ?: emptyList()).map(::SimpleGrantedAuthority)
                     accessor.user = UsernamePasswordAuthenticationToken(jwt.subject, null, authorities)
+                        .apply { details = jwt.expiresAt }
                 }
                 if (accessor.command == StompCommand.SUBSCRIBE) {
                     val authentication = accessor.user as? Authentication ?: return null
+                    // Das Token wird nur beim CONNECT dekodiert; danach darf ein abgelaufenes Token nichts Neues abonnieren.
+                    val expiresAt = authentication.details as? Instant ?: return null
+                    if (!expiresAt.isAfter(Instant.now())) return null
                     val policy = topicAccessPolicies.firstOrNull { it.destination == accessor.destination } ?: return null
                     if (!policy.isAllowed(authentication)) return null
                 }

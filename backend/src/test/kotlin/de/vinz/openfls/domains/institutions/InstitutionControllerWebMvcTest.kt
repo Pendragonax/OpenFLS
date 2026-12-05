@@ -1,5 +1,6 @@
 package de.vinz.openfls.domains.institutions
 
+import de.vinz.openfls.domains.institutions.service.InstitutionDeletionService
 import de.vinz.openfls.domains.institutions.dto.InstitutionResponse
 import de.vinz.openfls.domains.institutions.dto.InstitutionUpdateResult
 import de.vinz.openfls.domains.institutions.dto.InstitutionDeleteResult
@@ -32,6 +33,9 @@ class InstitutionControllerWebMvcTest {
     lateinit var institutionService: InstitutionService
 
     @MockitoBean
+    lateinit var institutionDeletionService: InstitutionDeletionService
+
+    @MockitoBean
     lateinit var accessService: AccessService
 
     @MockitoBean
@@ -43,7 +47,7 @@ class InstitutionControllerWebMvcTest {
         given(institutionService.getWithPermissionsById(7L)).willReturn(null)
 
         // When
-        val result = mockMvc.get("/institutions/7").andReturn()
+        val result = mockMvc.get("/api/institutions/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -55,7 +59,7 @@ class InstitutionControllerWebMvcTest {
         given(institutionService.update(any())).willReturn(InstitutionUpdateResult.NotFound)
 
         // When
-        val result = mockMvc.put("/institutions/7") {
+        val result = mockMvc.put("/api/institutions/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"name":"Inst"}"""
         }.andReturn()
@@ -72,7 +76,7 @@ class InstitutionControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.put("/institutions/7") {
+        val result = mockMvc.put("/api/institutions/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":7,"name":"Inst"}"""
         }.andReturn()
@@ -85,7 +89,7 @@ class InstitutionControllerWebMvcTest {
     @Test
     fun update_pathIdDiffersFromRequestId_returnsBadRequest() {
         // When
-        val result = mockMvc.put("/institutions/7") {
+        val result = mockMvc.put("/api/institutions/7") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"id":8,"name":"Inst"}"""
         }.andReturn()
@@ -97,10 +101,10 @@ class InstitutionControllerWebMvcTest {
     @Test
     fun delete_missingInstitution_returnsNotFound() {
         // Given
-        given(institutionService.delete(7L)).willReturn(InstitutionDeleteResult.NotFound)
+        given(institutionDeletionService.delete(7L)).willReturn(InstitutionDeleteResult.NotFound)
 
         // When
-        val result = mockMvc.delete("/institutions/7").andReturn()
+        val result = mockMvc.delete("/api/institutions/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -109,12 +113,12 @@ class InstitutionControllerWebMvcTest {
     @Test
     fun delete_existingInstitution_returnsDeletedDto() {
         // Given
-        given(institutionService.delete(7L)).willReturn(
+        given(institutionDeletionService.delete(7L)).willReturn(
             InstitutionDeleteResult.Success(InstitutionWithPermissionsResponse(id = 7, name = "Inst"))
         )
 
         // When
-        val result = mockMvc.delete("/institutions/7").andReturn()
+        val result = mockMvc.delete("/api/institutions/7").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -131,7 +135,7 @@ class InstitutionControllerWebMvcTest {
         given(accessService.canReadEntries(2L)).willReturn(false)
 
         // When
-        val result = mockMvc.get("/institutions/readable").andReturn()
+        val result = mockMvc.get("/api/institutions/readable").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)

@@ -1,8 +1,9 @@
 package de.vinz.openfls.logging
 
+import de.vinz.openfls.logback.PerformanceLogbackFilter
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import org.slf4j.MDC
+import org.slf4j.event.Level
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.jwt.Jwt
 
@@ -16,13 +17,18 @@ import org.springframework.security.oauth2.jwt.Jwt
  */
 object StructuredLog {
     private val auditLogger = LoggerFactory.getLogger("de.vinz.openfls.audit")
+    private val httpLogger = LoggerFactory.getLogger("de.vinz.openfls.http")
+    private val validationLogger = LoggerFactory.getLogger("de.vinz.openfls.validation")
 
     /** MDC keys populated per request by `RequestLoggingFilter`. */
     const val MDC_CORRELATION_ID = "correlation_id"
     const val MDC_HTTP_METHOD = "http.method"
     const val MDC_HTTP_PATH = "http.path"
+    const val MDC_USER_ID = "user_id"
 
     private const val MAX_CAUSE_DEPTH = 20
+    private const val MAX_FIELD_LENGTH = 300
+    private val CONTROL_CHARACTERS = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}]")
 
     /**
      * Exception types that represent an expected, already-handled outcome (bad input,
@@ -37,8 +43,19 @@ object StructuredLog {
         "org.springframework.web.server.ResponseStatusException",
     )
 
-    fun audit(eventName: String, outcome: String, objectType: String? = null, objectId: String? = null) {
-        auditLogger.info(fields(eventName, outcome, objectType, objectId))
+    fun audit(
+        eventName: String,
+        outcome: String,
+        objectType: String? = null,
+        objectId: String? = null,
+        extra: Map<String, Any> = emptyMap(),
+    ) {
+        emit(auditLogger, Level.INFO, eventName, outcome, eventName, objectType, objectId, extra)
+    }
+
+    /** Lifecycle or operational event without request context (e.g. application start). */
+    fun event(logger: Logger, eventName: String, outcome: String) {
+        emit(logger, Level.INFO, eventName, outcome, eventName)
     }
 
     fun request(method: String, path: String, status: Int, durationMs: Long) {
@@ -47,38 +64,80 @@ object StructuredLog {
             status >= 400 -> "denied"
             else -> "success"
         }
-        val event = "http.request.completed"
-        val payload = "${fields(event, outcome, "http.path", path)} http.method=${safe(method)} http.status=$status duration_ms=$durationMs"
-        when {
-            status >= 500 -> LoggerFactory.getLogger("de.vinz.openfls.http").error(payload)
-            status >= 400 -> LoggerFactory.getLogger("de.vinz.openfls.http").warn(payload)
-            else -> LoggerFactory.getLogger("de.vinz.openfls.http").info(payload)
+        val level = when {
+            status >= 500 -> Level.ERROR
+            status >= 400 -> Level.WARN
+            else -> Level.INFO
         }
-    }
-
-    fun validationFailure(field: String) {
-        LoggerFactory.getLogger("de.vinz.openfls.validation").warn(
-            "${fields("input.validation.failed", "failure")} field=${safe(field)}"
+        val safeMethod = safe(method)
+        val safePath = safe(path)
+        emit(
+            httpLogger, level, "http.request.completed", outcome,
+            "$safeMethod $safePath -> $status in $durationMs ms",
+            extra = mapOf("http.method" to safeMethod, "http.path" to safePath, "http.status" to status, "duration_ms" to durationMs),
         )
     }
 
     /**
-     * Logs a failed operation with its exception. The [exception] is passed as the
-     * trailing argument so SLF4J/Logback appends the stacktrace. Known, expected
-     * exception types are logged at `WARN`, everything else at `ERROR`.
+     * Records the duration of an operation for the performance log. Calls at or above
+     * [slowThresholdMs] are logged at `INFO` (visible in production), all others at `DEBUG`.
+     */
+    fun performance(logger: Logger, operation: String, durationMs: Long, slowThresholdMs: Long) {
+        val slow = durationMs >= slowThresholdMs
+        emit(
+            logger, if (slow) Level.INFO else Level.DEBUG, "performance.operation.timed", "success",
+            "${PerformanceLogbackFilter.PERFORMANCE_FILTER_STRING} ${safe(operation)} took $durationMs ms",
+            extra = mapOf("operation" to safe(operation), "duration_ms" to durationMs, "slow" to slow),
+        )
+    }
+
+    fun validationFailure(field: String) {
+        val safeField = safe(field)
+        emit(
+            validationLogger, Level.WARN, "input.validation.failed", "failure",
+            "Validation failed for field $safeField", extra = mapOf("field" to safeField),
+        )
+    }
+
+    /**
+     * Logs a failed operation with its exception. The [exception] is attached as cause so
+     * Logback renders the stacktrace and the JSON layout derives `exception.type`,
+     * `exception.root_type` and `exception.stacktrace`. Known, expected exception types are
+     * logged at `WARN`, everything else at `ERROR`.
      */
     fun error(logger: Logger, eventName: String, exception: Throwable) {
-        val rootCause = rootCause(exception)
-        val base = fields(eventName, "failure")
-        val exType = safe(exception.javaClass.name)
-        val rootType = safe(rootCause.javaClass.name)
-        val exMessage = safe(exception.message ?: "none")
-        val format = "{} exception.type={} exception.root_type={} exception.message={}"
-        if (isExpected(exception) || isExpected(rootCause)) {
-            logger.warn(format, base, exType, rootType, exMessage, exception)
-        } else {
-            logger.error(format, base, exType, rootType, exMessage, exception)
-        }
+        val expected = isExpected(exception) || isExpected(rootCause(exception))
+        emit(
+            logger, if (expected) Level.WARN else Level.ERROR, eventName, "failure",
+            "${safe(eventName)} failed",
+            extra = mapOf(
+                "exception.message" to safe(ExceptionMessageSanitizer.sanitize(exception.javaClass.name, exception.message) ?: "none"),
+            ),
+            throwable = exception,
+        )
+    }
+
+    private fun emit(
+        logger: Logger,
+        level: Level,
+        eventName: String,
+        outcome: String,
+        message: String,
+        objectType: String? = null,
+        objectId: String? = null,
+        extra: Map<String, Any> = emptyMap(),
+        throwable: Throwable? = null,
+    ) {
+        if (!logger.isEnabledForLevel(level)) return
+        var builder = logger.atLevel(level).setMessage(message)
+            .addKeyValue("event_name", safe(eventName))
+            .addKeyValue("outcome", safe(outcome))
+        currentActorId()?.let { builder = builder.addKeyValue("user_id", it) }
+        objectType?.let { builder = builder.addKeyValue("object_type", safe(it)) }
+        objectId?.let { builder = builder.addKeyValue("object_id", safe(it)) }
+        extra.forEach { (key, value) -> builder = builder.addKeyValue(key, value) }
+        throwable?.let { builder = builder.setCause(it) }
+        builder.log()
     }
 
     private fun isExpected(throwable: Throwable): Boolean {
@@ -97,29 +156,14 @@ object StructuredLog {
         return current
     }
 
-    private fun fields(eventName: String, outcome: String, objectType: String? = null, objectId: String? = null): String {
-        val actor = currentActorId()
-        return buildList {
-            add("event_name=${safe(eventName)}")
-            add("outcome=${safe(outcome)}")
-            MDC.get(MDC_CORRELATION_ID)?.let { add("correlation_id=${safe(it)}") }
-            MDC.get(MDC_HTTP_METHOD)?.let { add("http.method=${safe(it)}") }
-            MDC.get(MDC_HTTP_PATH)?.let { add("http.path=${safe(it)}") }
-            actor?.let { add("user_id=$it") }
-            objectType?.let { add("object_type=${safe(it)}") }
-            objectId?.let { add("object_id=${safe(it)}") }
-        }.joinToString(" ")
-    }
-
-    private fun currentActorId(): String? = try {
+    /** Id of the authenticated user (JWT claim `id`) or null when nobody is authenticated. */
+    fun currentActorId(): String? = try {
         val principal = SecurityContextHolder.getContext().authentication?.principal
         (principal as? Jwt)?.getClaimAsString("id")?.takeIf { it.matches(Regex("\\d+")) }
     } catch (_: RuntimeException) {
         null
     }
 
-    private fun safe(value: String): String = value
-        .replace(Regex("[\\r\\n\\t]"), "_")
-        .replace(Regex("[^a-zA-Z0-9._:/=-]"), "_")
-        .take(160)
+    /** Entfernt Steuerzeichen (Log-Injection in der Console) und kuerzt; JSON maskiert den Rest. */
+    private fun safe(value: String): String = value.replace(CONTROL_CHARACTERS, "_").take(MAX_FIELD_LENGTH)
 }

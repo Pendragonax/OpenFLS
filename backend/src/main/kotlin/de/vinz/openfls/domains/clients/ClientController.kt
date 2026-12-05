@@ -1,5 +1,6 @@
 package de.vinz.openfls.domains.clients
 
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.clients.dto.ClientCreateRequest
 import de.vinz.openfls.domains.clients.dto.ClientCreateResult
 import de.vinz.openfls.domains.clients.dto.ClientDeleteResult
@@ -86,6 +87,7 @@ class ClientController(
                 is ClientDeleteResult.Success -> ResponseEntity.ok(result.response)
                 ClientDeleteResult.NotFound -> notFound()
                 ClientDeleteResult.Archived -> conflict("client is archived")
+                is ClientDeleteResult.InUse -> DeleteConflictResponse.inUse("client", result.usages)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

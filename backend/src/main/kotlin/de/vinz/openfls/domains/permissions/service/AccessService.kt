@@ -158,6 +158,10 @@ class AccessService(
         }
     }
 
+    fun getAffiliatedInstitutionIds(): List<Long> {
+        return permissionService.getAffiliatedInstitutionIdsByEmployee(getId())
+    }
+
     fun getWriteRightsInstitutionIds(id: Long): List<Long> {
         return permissionService.getWritableInstitutionIdsByEmployee(id)
     }

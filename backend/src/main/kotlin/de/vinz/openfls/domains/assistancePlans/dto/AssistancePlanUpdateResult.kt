@@ -10,5 +10,15 @@ sealed class AssistancePlanUpdateResult {
     data object ClientArchived : AssistancePlanUpdateResult()
     data object InstitutionNotFound : AssistancePlanUpdateResult()
     data object SponsorNotFound : AssistancePlanUpdateResult()
+    data object InvalidPeriod : AssistancePlanUpdateResult()
+
+    /** Leistungen des Plans lägen nach der Änderung außerhalb des Zeitraums. */
+    data class ServicesOutsidePeriod(val count: Long) : AssistancePlanUpdateResult()
+
+    /** Ziele entfernen darf nur ein Admin. */
+    data object GoalRemovalForbidden : AssistancePlanUpdateResult()
+
+    /** Das zu entfernende Ziel hat noch Leistungen oder Evaluationen. */
+    data class GoalInUse(val goalTitle: String, val serviceCount: Long, val evaluationCount: Long) : AssistancePlanUpdateResult()
     data object HourTypeNotFound : AssistancePlanUpdateResult()
 }

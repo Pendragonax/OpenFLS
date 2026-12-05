@@ -1,4 +1,5 @@
 import {Location} from '@angular/common';
+import {assistancePlanSaveError} from '../assistance-plan-error';
 import {Component, OnInit} from '@angular/core';
 import {
   DateAdapter,
@@ -251,7 +252,7 @@ export class AssistancePlanNewPageComponent extends NewPageComponent<AssistanceP
 
     this.assistancePlanService.create(this.createValue).subscribe({
       next: () => this.handleSuccess('Hilfeplan gespeichert', true),
-      error: () => this.handleSuccess('Fehler beim speichern')
+      error: (error) => this.handleFailure(assistancePlanSaveError(error))
     });
   }
 

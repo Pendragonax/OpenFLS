@@ -1,4 +1,5 @@
 import {Component, OnInit} from '@angular/core';
+import {deleteFailureMessage} from '../../shared/helpers/delete-error';
 import {EmployeeService} from "../../shared/services/employee.service";
 import {NgbModal} from "@ng-bootstrap/ng-bootstrap";
 import {EmployeeDto} from "../../shared/dtos/employee-dto.model";
@@ -112,7 +113,7 @@ export class EmployeesComponent extends TablePageComponent<EmployeeViewModel, Em
       .delete(employee.dto.id)
       .subscribe({
         next: () => this.handleSuccess("Mitarbeiter gelöscht"),
-        error: () => this.handleFailure("Fehler beim löschen")
+        error: (error) => this.handleFailure(deleteFailureMessage(error))
       });
   }
 

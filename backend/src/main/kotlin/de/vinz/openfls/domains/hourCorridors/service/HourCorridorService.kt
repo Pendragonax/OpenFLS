@@ -1,6 +1,7 @@
 package de.vinz.openfls.domains.hourCorridors.service
 
 import de.vinz.openfls.architecture.InternalEntityApi
+import de.vinz.openfls.common.audit.AuditActorService
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorAssistancePlanResponse
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorAuditLogResponse
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorCreateRequest
@@ -16,7 +17,6 @@ import de.vinz.openfls.domains.hourCorridors.entity.HourCorridor
 import de.vinz.openfls.domains.hourCorridors.entity.HourCorridorAuditLog
 import de.vinz.openfls.domains.hourTypes.service.HourTypeService
 import org.springframework.data.repository.findByIdOrNull
-import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -27,6 +27,7 @@ class HourCorridorService(
     private val hourCorridorRepository: HourCorridorRepository,
     private val hourTypeService: HourTypeService,
     private val auditLogRepository: HourCorridorAuditLogRepository,
+    private val auditActorService: AuditActorService,
     private val clock: Clock
 ) {
 
@@ -133,8 +134,7 @@ class HourCorridorService(
         auditLogRepository.findAllByHourCorridorIdOrderByChangedAtDescIdDesc(id).map(HourCorridorAuditLogResponse::from)
 
     private fun writeAudit(id: Long, action: HourCorridorAuditAction, before: AuditSnapshot?, after: AuditSnapshot?) {
-        val authentication = SecurityContextHolder.getContext().authentication
-        val actor = authentication?.takeIf { it.isAuthenticated && it.name != "anonymousUser" }?.name ?: "system"
+        val actor = auditActorService.currentActor()
         auditLogRepository.save(HourCorridorAuditLog(
             hourCorridorId = id,
             action = action,
@@ -171,4 +171,7 @@ class HourCorridorService(
         return hourCorridorRepository.countAssistancePlansByHourCorridorIds(ids)
             .associate { it.hourCorridorId to it.assistancePlanCount }
     }
+
+    @Transactional(readOnly = true)
+    fun countHourCorridorsByHourTypeId(hourTypeId: Long): Long = hourCorridorRepository.countByHourTypeId(hourTypeId)
 }

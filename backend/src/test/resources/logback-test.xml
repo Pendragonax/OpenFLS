@@ -1,0 +1,12 @@
+<configuration>
+    <!-- Tests schreiben keine Logdateien (vorher landeten sie in backend/logs). Die echte Konfiguration
+         prueft LoggingIntegrationTest ueber logging.config=classpath:logback-spring.xml. -->
+    <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{15} - %msg%kvp%n</pattern>
+        </encoder>
+    </appender>
+    <root level="info">
+        <appender-ref ref="console" />
+    </root>
+</configuration>

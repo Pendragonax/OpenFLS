@@ -1,10 +1,13 @@
 package de.vinz.openfls.domains.assistancePlans
 
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanCreateRequest
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanCreateResult
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanDeleteResult
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanUpdateRequest
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanUpdateResult
+import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanAuditService
+import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanChangeService
 import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanService
 import de.vinz.openfls.domains.permissions.service.AccessService
 import de.vinz.openfls.common.web.ExceptionResponseService
@@ -20,6 +23,8 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/assistance_plans")
 class AssistancePlanController(
     private val assistancePlanService: AssistancePlanService,
+    private val assistancePlanChangeService: AssistancePlanChangeService,
+    private val assistancePlanAuditService: AssistancePlanAuditService,
     private val accessService: AccessService,
     private val performanceLoggingService: PerformanceLoggingService
 ) {
@@ -29,8 +34,11 @@ class AssistancePlanController(
     fun create(@Valid @RequestBody request: AssistancePlanCreateRequest): Any {
         val startMs = System.currentTimeMillis()
 
+        if (!accessService.canWriteEntries(request.institutionId))
+            return forbidden("no permission to create assistance plans for this institution")
+
         return try {
-            when (val result = assistancePlanService.create(request)) {
+            when (val result = assistancePlanChangeService.create(request)) {
                 is AssistancePlanCreateResult.Success -> ResponseEntity.ok(result.response)
                 is AssistancePlanCreateResult.InvalidHours -> badRequest(result.reason)
                 AssistancePlanCreateResult.HourCorridorNotFound -> badRequest("hour corridor not found")
@@ -38,6 +46,7 @@ class AssistancePlanController(
                 AssistancePlanCreateResult.ClientArchived -> clientArchived()
                 AssistancePlanCreateResult.InstitutionNotFound -> badRequest("institution not found")
                 AssistancePlanCreateResult.SponsorNotFound -> badRequest("sponsor not found")
+                AssistancePlanCreateResult.InvalidPeriod -> badRequest("end must be after start")
                 AssistancePlanCreateResult.HourTypeNotFound -> badRequest("hour type not found")
             }
         } catch (ex: Exception) {
@@ -57,7 +66,7 @@ class AssistancePlanController(
             return badRequest("path id and request id are not the same")
 
         return try {
-            when (val result = assistancePlanService.update(id, request)) {
+            when (val result = assistancePlanChangeService.update(id, request, accessService.isAdmin())) {
                 is AssistancePlanUpdateResult.Success -> ResponseEntity.ok(result.response)
                 AssistancePlanUpdateResult.NotFound -> notFound()
                 AssistancePlanUpdateResult.HourModeChanged ->
@@ -69,6 +78,14 @@ class AssistancePlanController(
                 AssistancePlanUpdateResult.InstitutionNotFound -> badRequest("institution not found")
                 AssistancePlanUpdateResult.SponsorNotFound -> badRequest("sponsor not found")
                 AssistancePlanUpdateResult.HourTypeNotFound -> badRequest("hour type not found")
+                AssistancePlanUpdateResult.InvalidPeriod -> badRequest("end must be after start")
+                is AssistancePlanUpdateResult.ServicesOutsidePeriod ->
+                    conflict("${result.count} services of this assistance plan would lie outside the new period")
+                AssistancePlanUpdateResult.GoalRemovalForbidden -> forbidden("only admins may remove goals")
+                is AssistancePlanUpdateResult.GoalInUse ->
+                    DeleteConflictResponse.inUse(
+                        "goal '${result.goalTitle}'", mapOf("services" to result.serviceCount, "evaluations" to result.evaluationCount)
+                    )
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
@@ -85,9 +102,10 @@ class AssistancePlanController(
             return forbidden("no permission to delete assistance plans")
 
         return try {
-            when (val result = assistancePlanService.delete(id)) {
+            when (val result = assistancePlanChangeService.delete(id)) {
                 is AssistancePlanDeleteResult.Success -> ResponseEntity.ok(result.response)
                 AssistancePlanDeleteResult.NotFound -> notFound()
+                is AssistancePlanDeleteResult.InUse -> DeleteConflictResponse.inUse("assistance plan", result.usages)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
@@ -111,6 +129,22 @@ class AssistancePlanController(
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
         } finally {
             performanceLoggingService.logPerformance("getEditById", startMs, logger)
+        }
+    }
+
+    @GetMapping("{id}/history")
+    fun getHistory(@PathVariable id: Long): Any {
+        val startMs = System.currentTimeMillis()
+
+        if (!accessService.canModifyAssistancePlan(id))
+            return forbidden("no permission to read the history of this assistance plan")
+
+        return try {
+            ResponseEntity.ok(assistancePlanAuditService.getAuditHistoryByAssistancePlanId(id))
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getHistory", startMs, logger)
         }
     }
 

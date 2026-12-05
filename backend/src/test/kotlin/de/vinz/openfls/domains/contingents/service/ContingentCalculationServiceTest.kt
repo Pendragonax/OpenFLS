@@ -24,7 +24,7 @@ class ContingentCalculationServiceTest {
         )
         val absences = listOf(Absence(absenceDate = LocalDate.of(year, 1, 3), employeeId = contingent.employee!!.id!!))
         val workdays = DateService.calculateWorkdaysInHesseBetween(contingent.start, contingent.end, year)
-        val dailyHours = contingent.weeklyServiceHours / 5
+        val dailyHours = contingent.weeklyMinutes / 60.0 / 5
         val expectedTotal = TimeDoubleService.convertDoubleToTimeDouble((workdays - 1) * dailyHours)
 
         // When
@@ -65,7 +65,7 @@ class ContingentCalculationServiceTest {
             contingent.start,
             contingent.end!!
         )
-        val expected = TimeDoubleService.convertDoubleToTimeDouble((workdays - 1) * (contingent.weeklyServiceHours / 5))
+        val expected = TimeDoubleService.convertDoubleToTimeDouble((workdays - 1) * (contingent.weeklyMinutes / 60.0 / 5))
 
         // When
         val result = contingentCalculationService.calculateContingentHoursBy(year, 1, contingent, absences)
@@ -188,6 +188,31 @@ class ContingentCalculationServiceTest {
         assertThat(result).isEqualTo(240)
     }
 
+    @Test
+    fun calculateContingentMinutesForWorkdayBy_overlappingContingents_areAdded() {
+        // Given: Mittwoch, zwei parallel laufende Kontingente (z. B. zwei Bereiche), 10 h und 5 h pro Woche
+        val date = LocalDate.of(2024, 3, 6)
+        val contingents = listOf(contingentWith(weeklyHours = 10.0), contingentWith(weeklyHours = 5.0))
+
+        // When
+        val minutes = contingentCalculationService.calculateContingentMinutesForWorkdayBy(date, contingents)
+
+        // Then
+        assertThat(minutes).isEqualTo(120.0 + 60.0)
+    }
+
+    @Test
+    fun calculateContingentMinutesForWorkdayBy_onlyContingentsCoveringTheDayCount() {
+        val date = LocalDate.of(2024, 3, 6)
+        val contingents = listOf(
+            contingentWith(weeklyHours = 10.0),
+            contingentWith(start = LocalDate.of(2024, 4, 1), weeklyHours = 5.0),
+            contingentWith(end = LocalDate.of(2024, 3, 5), weeklyHours = 5.0)
+        )
+
+        assertThat(contingentCalculationService.calculateContingentMinutesForWorkdayBy(date, contingents)).isEqualTo(120.0)
+    }
+
     private fun contingentWith(
         start: LocalDate = LocalDate.of(2024, 1, 1),
         end: LocalDate? = null,
@@ -197,7 +222,7 @@ class ContingentCalculationServiceTest {
         id = 1,
         start = start,
         end = end,
-        weeklyServiceHours = weeklyHours,
+        weeklyMinutes = (weeklyHours * 60).toInt(),
         employee = Employee(id = employeeId)
     )
 }

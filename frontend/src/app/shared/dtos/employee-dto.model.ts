@@ -10,7 +10,6 @@ export class EmployeeDto {
   email: string = "";
   description: string = "";
   archived: boolean = false;
-  inactive: boolean = false;
   access: EmployeeAccessDto | null = new EmployeeAccessDto();
   permissions: PermissionDto[] = [];
   unprofessionals: UnprofessionalDto[] = [];

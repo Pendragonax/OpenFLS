@@ -40,4 +40,7 @@ interface HourCorridorRepository : CrudRepository<HourCorridor, Long> {
     fun findAssistancePlansByHourCorridorId(
         @Param("hourCorridorId") hourCorridorId: Long
     ): List<HourCorridorAssistancePlanProjection>
+
+    @Query("SELECT count(c) FROM HourCorridor c WHERE c.hourType.id = :hourTypeId")
+    fun countByHourTypeId(@Param("hourTypeId") hourTypeId: Long): Long
 }

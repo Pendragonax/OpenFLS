@@ -1,5 +1,6 @@
 package de.vinz.openfls.domains.hourCorridors
 
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorCreateRequest
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorCreateResult
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorDeleteResult
@@ -83,8 +84,9 @@ class HourCorridorController(
             when (val result = hourCorridorService.delete(id)) {
                 is HourCorridorDeleteResult.Success -> ResponseEntity.ok(result.response)
                 HourCorridorDeleteResult.NotFound -> hourCorridorNotFound()
-                is HourCorridorDeleteResult.Conflict -> ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body("hour corridor is used by ${result.assistancePlanCount} assistance plans")
+                is HourCorridorDeleteResult.Conflict -> DeleteConflictResponse.inUse(
+                    "hour corridor", mapOf("assistance plans" to result.assistancePlanCount)
+                )
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

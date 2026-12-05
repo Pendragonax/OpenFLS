@@ -7,7 +7,7 @@ data class ContingentResponse(
     val id: Long = 0,
     val start: LocalDate = LocalDate.now(),
     val end: LocalDate? = null,
-    val weeklyServiceHours: Double = 0.0,
+    val weeklyMinutes: Int = 0,
     val employeeId: Long = 0,
     val institutionId: Long = 0
 ) {
@@ -17,7 +17,7 @@ data class ContingentResponse(
                 id = contingent.id,
                 start = contingent.start,
                 end = contingent.end,
-                weeklyServiceHours = contingent.weeklyServiceHours,
+                weeklyMinutes = contingent.weeklyMinutes,
                 employeeId = contingent.employee?.id ?: 0,
                 institutionId = contingent.institution?.id ?: 0
             )
