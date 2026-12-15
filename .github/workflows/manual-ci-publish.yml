@@ -42,6 +42,9 @@ jobs:
       - name: Run backend build (embeds the built frontend)
         working-directory: backend
         run: |
+          # JWT-Testschlüssel sind gitignored und werden nur für den Build erzeugt
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out src/main/resources/private.key
+          openssl pkey -in src/main/resources/private.key -pubout -out src/main/resources/public.key
           chmod +x gradlew
           ./gradlew clean build
 
