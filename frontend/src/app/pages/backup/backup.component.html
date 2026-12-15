@@ -48,6 +48,7 @@
     <section class="panel-surface">
       <header class="panel-header"><div><h2>Letzter Restore-Test</h2><p>Isolierter Testimport</p></div></header>
       <div class="panel-body">
+        <p class="empty-state" *ngIf="status?.restoreTestOverdue">Der letzte erfolgreiche Restore-Test fehlt, ist fehlgeschlagen oder zu alt.</p>
         <ng-container *ngIf="run(status, 'lastRestoreTest') as restoreTest; else noRestoreTest">
           <dl>
             <div><dt>Zeitpunkt</dt><dd>{{ restoreTest.timestamp ? (restoreTest.timestamp | date:'dd.MM.yyyy HH:mm:ss') : '–' }}</dd></div>
@@ -83,27 +84,31 @@
     </header>
     <div class="panel-body restore-body" *ngIf="restoreHelpOpen">
       <p>
-        Ein produktiver Restore stoppt den gesamten Stack; OpenFLS ist währenddessen nicht erreichbar.
+        Ein produktiver Restore stoppt alle Dienste außer der Datenbank; OpenFLS ist währenddessen nicht erreichbar.
         Er wird direkt auf dem Kundenserver ausgeführt, nicht aus dieser Oberfläche.
       </p>
       <ol>
-        <li>Optional zuerst prüfen, ob die Sicherung importierbar ist (isoliert, ohne Produktivbetrieb):
-          <pre>scripts/database_restore_test.sh</pre>
-        </li>
         <li>Sicherungsdatei wählen – die Dumps liegen auf dem Server unter <code>docker/backup/</code>
           als <code>&lt;zeitpunkt&gt;-openfls.sql.gz</code> mit zugehöriger <code>.sha256</code>.</li>
-        <li>Restore starten (verifiziert die Prüfsumme, erstellt zuvor ein Sicherheits-Backup des
-          aktuellen Stands, fährt den Stack herunter, importiert und startet neu):
+        <li>Optional prüfen, ob genau diese Sicherung importierbar ist (isoliert, ohne Produktivbetrieb; der Pfad
+          gilt im Container, ohne Angabe wird die neueste geprüft; die neueste wird zusätzlich automatisch alle 7 Tage geprüft):
+          <pre>scripts/database_restore_test.sh /backup/&lt;zeitpunkt&gt;-openfls.sql.gz</pre>
+        </li>
+        <li>Im Installationsverzeichnis den Restore starten. Das Skript prüft zuerst die Datei (Prüfsumme, Archiv,
+          vollständiger Dump) und bricht bei einem Fehler ab, ohne etwas zu ändern:
           <pre>scripts/database_restore.sh docker/backup/&lt;zeitpunkt&gt;-openfls.sql.gz</pre>
         </li>
         <li>Zur Bestätigung <code>restore</code> eingeben, wenn das Skript danach fragt.</li>
+        <li>Das Skript erstellt und prüft ein Sicherheits-Backup des aktuellen Stands (gelingt das nicht, bricht es ab,
+          ohne etwas zu ändern), stoppt dann alle Dienste außer der Datenbank, legt die Datenbank neu an, importiert und startet alles wieder.</li>
         <li>Nach dem Wiederanlauf in dieser Ansicht prüfen, dass wieder eine erfolgreiche Sicherung
           erscheint, und die Wiederherstellung im Betriebsprotokoll dokumentieren.</li>
       </ol>
       <p class="restore-note">
         <mat-icon>info</mat-icon>
         <code>scripts/database_restore.sh --help</code> zeigt weitere Optionen (Compose-Datei wählen,
-        Sicherheits-Backup überspringen, Prüfsumme überspringen).
+        Sicherheits-Backup bewusst überspringen, Prüfsumme überspringen). Schlägt der Import fehl,
+        starten die Dienste nicht wieder; die Meldung nennt das Sicherheits-Backup und den Rollback-Befehl.
       </p>
     </div>
   </section>

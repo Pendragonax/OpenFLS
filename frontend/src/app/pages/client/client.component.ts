@@ -1,4 +1,5 @@
 import {Component, OnInit} from '@angular/core';
+import {deleteFailureMessage} from '../../shared/helpers/delete-error';
 import {NgbModal} from "@ng-bootstrap/ng-bootstrap";
 import {MatDialog} from "@angular/material/dialog";
 import {ClientsService} from "../../shared/services/clients.service";
@@ -169,7 +170,7 @@ export class ClientComponent extends TablePageComponent<ClientViewModel, ClientV
       .delete(value.dto.id)
       .subscribe({
         next: () => this.handleSuccess("Klient gelöscht"),
-        error: () => this.handleFailure("Fehler beim löschen")
+        error: (error) => this.handleFailure(deleteFailureMessage(error))
       })
   }
 

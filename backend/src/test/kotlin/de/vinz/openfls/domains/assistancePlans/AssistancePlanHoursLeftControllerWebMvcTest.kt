@@ -45,7 +45,7 @@ class AssistancePlanHoursLeftControllerWebMvcTest {
                 )
             )
 
-        val result = mockMvc.get("/assistance_plans/7/hours_left").andReturn()
+        val result = mockMvc.get("/api/assistance_plans/7/hours_left").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"assistancePlanId\":7")
@@ -57,6 +57,6 @@ class AssistancePlanHoursLeftControllerWebMvcTest {
         given(assistancePlanHoursLeftService.getHoursLeftByAssistancePlanId(any(), org.mockito.kotlin.eq(7L)))
             .willReturn(null)
 
-        assertThat(mockMvc.get("/assistance_plans/7/hours_left").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/assistance_plans/7/hours_left").andReturn().response.status).isEqualTo(404)
     }
 }

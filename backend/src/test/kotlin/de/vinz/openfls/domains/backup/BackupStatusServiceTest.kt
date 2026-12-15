@@ -20,8 +20,8 @@ class BackupStatusServiceTest {
     private val objectMapper = ObjectMapper()
     private val clock: Clock = Clock.fixed(Instant.parse("2026-03-10T10:00:00Z"), ZoneOffset.UTC)
 
-    private fun service(maxAgeHours: Long = 7) =
-        BackupStatusService(objectMapper, clock, statusDir.toString(), maxAgeHours)
+    private fun service(maxAgeHours: Long = 7, restoreTestMaxAgeDays: Long = 10) =
+        BackupStatusService(objectMapper, clock, statusDir.toString(), maxAgeHours, restoreTestMaxAgeDays)
 
     private fun write(name: String, content: String) {
         Files.writeString(statusDir.resolve(name), content)
@@ -259,5 +259,34 @@ class BackupStatusServiceTest {
         assertThat(service().history(5)).hasSize(5)
         assertThat(service().history(0)).hasSize(1)
         assertThat(service().history(10_000)).hasSize(20)
+    }
+
+    private fun restoreTestLine(timestamp: String, outcome: String = "success") =
+        """{"schema_version":1,"timestamp":"$timestamp","event_name":"restore_test.completed","outcome":"$outcome","service":"openfls-restore-verify","message":"m","backup_file":"b.sql.gz","duration_seconds":3}"""
+
+    @Test
+    fun status_noRestoreTest_isOverdue() {
+        assertThat(service().status().restoreTestOverdue).isTrue()
+    }
+
+    @Test
+    fun status_recentSuccessfulRestoreTest_isNotOverdue() {
+        write("restore-test-latest.json", restoreTestLine("2026-03-05T10:00:00.000Z"))
+
+        assertThat(service().status().restoreTestOverdue).isFalse()
+    }
+
+    @Test
+    fun status_oldRestoreTest_isOverdue() {
+        write("restore-test-latest.json", restoreTestLine("2026-02-20T10:00:00.000Z"))
+
+        assertThat(service().status().restoreTestOverdue).isTrue()
+    }
+
+    @Test
+    fun status_failedRestoreTest_isOverdue() {
+        write("restore-test-latest.json", restoreTestLine("2026-03-10T09:00:00.000Z", "failure"))
+
+        assertThat(service().status().restoreTestOverdue).isTrue()
     }
 }

@@ -1,10 +1,12 @@
 package de.vinz.openfls.domains.goals
 
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.goals.dto.GoalCreateRequest
 import de.vinz.openfls.domains.goals.dto.GoalCreateResult
 import de.vinz.openfls.domains.goals.dto.GoalDeleteResult
 import de.vinz.openfls.domains.goals.dto.GoalUpdateRequest
 import de.vinz.openfls.domains.goals.dto.GoalUpdateResult
+import de.vinz.openfls.domains.goals.service.GoalChangeService
 import de.vinz.openfls.domains.goals.service.GoalService
 import de.vinz.openfls.domains.permissions.service.AccessService
 import de.vinz.openfls.common.web.ExceptionResponseService
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/goals")
 class GoalController(
     private val goalService: GoalService,
+    private val goalChangeService: GoalChangeService,
     private val accessService: AccessService,
     private val performanceLoggingService: PerformanceLoggingService
 ) {
@@ -35,7 +38,7 @@ class GoalController(
             return forbidden("no permission to create goals for this assistance plan")
 
         return try {
-            when (val result = goalService.create(request)) {
+            when (val result = goalChangeService.create(request)) {
                 is GoalCreateResult.Success -> ResponseEntity.ok(result.response)
                 is GoalCreateResult.AssistancePlanNotFound -> ResponseEntity.badRequest().body(result.message)
                 is GoalCreateResult.InstitutionNotFound -> ResponseEntity.badRequest().body(result.message)
@@ -60,7 +63,7 @@ class GoalController(
             return ResponseEntity.badRequest().body("path id and request id are not the same")
 
         return try {
-            when (val result = goalService.update(request)) {
+            when (val result = goalChangeService.update(request)) {
                 is GoalUpdateResult.Success -> ResponseEntity.ok(result.response)
                 GoalUpdateResult.NotFound -> goalNotFound()
                 is GoalUpdateResult.AssistancePlanNotFound -> ResponseEntity.badRequest().body(result.message)
@@ -85,9 +88,12 @@ class GoalController(
             return forbidden("no permission to delete this goal")
 
         return try {
-            when (val result = goalService.delete(id)) {
+            when (val result = goalChangeService.delete(id)) {
                 is GoalDeleteResult.Success -> ResponseEntity.ok(result.response)
                 GoalDeleteResult.NotFound -> goalNotFound()
+                is GoalDeleteResult.InUse -> DeleteConflictResponse.inUse(
+                    "goal", mapOf("services" to result.serviceCount, "evaluations" to result.evaluationCount)
+                )
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

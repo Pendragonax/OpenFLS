@@ -1,5 +1,7 @@
 package de.vinz.openfls.domains.hourTypes
 
+import de.vinz.openfls.domains.hourTypes.service.HourTypeDeletionService
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.hourTypes.dto.HourTypeCreateRequest
 import de.vinz.openfls.domains.hourTypes.dto.HourTypeDeleteResult
 import de.vinz.openfls.domains.hourTypes.dto.HourTypeUpdateRequest
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*
 @RestController
 @RequestMapping("/hour_types")
 class HourTypeController(private val hourTypeService: HourTypeService,
+                         private val hourTypeDeletionService: HourTypeDeletionService,
                          private val performanceLoggingService: PerformanceLoggingService) {
 
     private val logger: Logger = LoggerFactory.getLogger(HourTypeController::class.java)
@@ -62,9 +65,10 @@ class HourTypeController(private val hourTypeService: HourTypeService,
         val startMs = System.currentTimeMillis()
 
         return try {
-            when (val result = hourTypeService.delete(id)) {
+            when (val result = hourTypeDeletionService.delete(id)) {
                 is HourTypeDeleteResult.Success -> ResponseEntity.ok(result.response)
                 HourTypeDeleteResult.NotFound -> hourTypeNotFound(id)
+            is HourTypeDeleteResult.InUse -> DeleteConflictResponse.inUse("hour type", result.usages)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

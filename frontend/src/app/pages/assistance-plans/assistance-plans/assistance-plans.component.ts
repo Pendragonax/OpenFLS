@@ -1,4 +1,5 @@
 import {Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges} from '@angular/core';
+import {deleteFailureMessage} from '../../../shared/helpers/delete-error';
 import {combineLatest, ReplaySubject} from 'rxjs';
 import {UntypedFormControl, UntypedFormGroup} from '@angular/forms';
 import {Sort} from '@angular/material/sort';
@@ -339,7 +340,7 @@ export class AssistancePlansComponent
   override delete(value: AssistancePlanPreviewDto) {
     this.assistancePlanService.delete(value.id).subscribe({
       next: () => this.handleSuccess('Hilfeplan gelöscht'),
-      error: () => this.handleFailure('Fehler beim löschen')
+      error: (error) => this.handleFailure(deleteFailureMessage(error))
     });
   }
 

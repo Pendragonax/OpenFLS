@@ -34,6 +34,7 @@ class Employee(
         @Column(nullable = false)
         var archived: Boolean = false,
 
+        /** Nur noch Altbestand: nicht setzbar und nicht in der API; die Spalte ist NOT NULL, ein Konto mit `true` bleibt gesperrt. Gesperrt wird per Archiv. */
         var inactive: Boolean = false,
 
         @Column(length = 1024)
@@ -78,7 +79,7 @@ class Employee(
 
         @OneToMany(
                 mappedBy = "employee",
-                cascade = [CascadeType.ALL],
+                cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH],
                 fetch = FetchType.LAZY)
         var services: MutableSet<Service> = mutableSetOf(),
 

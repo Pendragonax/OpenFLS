@@ -28,6 +28,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
+import de.vinz.openfls.logging.UserContextLoggingFilter
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.web.cors.CorsConfiguration
@@ -90,38 +92,41 @@ class SecurityConfiguration {
 
         http.authorizeHttpRequests { auth ->
             run {
-                auth.requestMatchers(HttpMethod.POST, "/login/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/changelog/**").permitAll()
-                        .requestMatchers("/admin/logs/**").hasAuthority("ADMIN")
-                        .requestMatchers("/admin/backup/**").hasAuthority("ADMIN")
-                        .requestMatchers("/ws", "/ws/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/employees/assistance_plan/**").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/employees/assistance_plan/**").authenticated()
-                        .requestMatchers(HttpMethod.DELETE, "/employees/assistance_plan/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/employees/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/employees/**").hasAnyAuthority("ADMIN", "LEAD")
-                        .requestMatchers(HttpMethod.DELETE, "/employees/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/permissions/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/permissions/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/permissions/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/categories/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/categories/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/categories/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/hour_types/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/hour_types/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/hour_types/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/institutions/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/institutions/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/institutions/**").hasAuthority("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/contingents/evaluations/employee/**").authenticated()
-                        .requestMatchers("/absences/**").authenticated()
-                        .requestMatchers("/contingents/**").hasAnyAuthority("ADMIN", "LEAD")
-                        .requestMatchers(HttpMethod.POST, "/sponsors/**").hasAnyAuthority("ADMIN", "LEAD")
-                        .requestMatchers(HttpMethod.PUT, "/sponsors/**").hasAnyAuthority("ADMIN", "LEAD")
-                        .requestMatchers(HttpMethod.DELETE, "/sponsors/**").hasAnyAuthority("ADMIN", "LEAD")
-                        .requestMatchers("/client_dashboards/**").authenticated()
-                        .requestMatchers("/client_tasks/**").authenticated()
-                        .anyRequest().authenticated()
+                auth.requestMatchers(HttpMethod.POST, "/api/login/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/changelog/**").permitAll()
+                        .requestMatchers("/api/admin/logs/**").hasAuthority("ADMIN")
+                        .requestMatchers("/api/admin/backup/**").hasAuthority("ADMIN")
+                        .requestMatchers("/api/ws", "/api/ws/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/employees/assistance_plan/**").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/employees/assistance_plan/**").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/employees/assistance_plan/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/employees/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/employees/**").hasAnyAuthority("ADMIN", "LEAD")
+                        .requestMatchers(HttpMethod.DELETE, "/api/employees/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/permissions/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/permissions/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/permissions/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/categories/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/categories/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/categories/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/hour_types/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/hour_types/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/hour_types/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/institutions/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/institutions/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/institutions/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/contingents/evaluations/employee/**").authenticated()
+                        .requestMatchers("/api/absences/**").authenticated()
+                        .requestMatchers("/api/contingents/**").hasAnyAuthority("ADMIN", "LEAD")
+                        .requestMatchers(HttpMethod.POST, "/api/sponsors/**").hasAnyAuthority("ADMIN", "LEAD")
+                        .requestMatchers(HttpMethod.PUT, "/api/sponsors/**").hasAnyAuthority("ADMIN", "LEAD")
+                        .requestMatchers(HttpMethod.DELETE, "/api/sponsors/**").hasAnyAuthority("ADMIN", "LEAD")
+                        .requestMatchers("/api/client_dashboards/**").authenticated()
+                        .requestMatchers("/api/institution_dashboards/**").authenticated()
+                        .requestMatchers("/api/client_tasks/**").authenticated()
+                        .requestMatchers("/api/**").authenticated()
+                        // Alles ausserhalb von /api sind die oeffentlichen Frontend-Assets (SPA).
+                        .anyRequest().permitAll()
             }
         }
 
@@ -136,6 +141,9 @@ class SecurityConfiguration {
                     BearerTokenAccessDeniedHandler().handle(request, response, exception)
                 }
         }
+
+        // user_id fuer Request- und Audit-Logs, sobald das Token geprueft ist.
+        http.addFilterAfter(UserContextLoggingFilter(), BearerTokenAuthenticationFilter::class.java)
 
         return http.build()
     }

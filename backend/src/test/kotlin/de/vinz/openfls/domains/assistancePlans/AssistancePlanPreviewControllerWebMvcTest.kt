@@ -2,6 +2,9 @@ package de.vinz.openfls.domains.assistancePlans
 
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanExistingResponse
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewListResult
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanEndWarning
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanHoursStatus
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPhase
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewResponse
 import de.vinz.openfls.domains.assistancePlans.entity.AssistancePlanHourMode
 import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanPreviewService
@@ -36,7 +39,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
         given(assistancePlanPreviewService.getPreviewsOfCurrentUserByClientId(3L))
             .willReturn(listOf(previewResponse(id = 1L, isFavorite = true)))
 
-        val result = mockMvc.get("/assistance_plans/client/3/preview").andReturn()
+        val result = mockMvc.get("/api/assistance_plans/client/3/preview").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":1")
@@ -47,7 +50,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
     fun getPreviewsByClientId_unknownClient_returnsNotFound() {
         given(assistancePlanPreviewService.getPreviewsOfCurrentUserByClientId(3L)).willReturn(null)
 
-        assertThat(mockMvc.get("/assistance_plans/client/3/preview").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/assistance_plans/client/3/preview").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -56,7 +59,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
             AssistancePlanPreviewListResult.Success(listOf(previewResponse(id = 2L, isFavorite = false)))
         )
 
-        val result = mockMvc.get("/assistance_plans/institution/9/preview").andReturn()
+        val result = mockMvc.get("/api/assistance_plans/institution/9/preview").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":2")
@@ -68,7 +71,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
         given(assistancePlanPreviewService.getPreviewsByInstitutionId(9L))
             .willReturn(AssistancePlanPreviewListResult.Forbidden)
 
-        assertThat(mockMvc.get("/assistance_plans/institution/9/preview").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/assistance_plans/institution/9/preview").andReturn().response.status).isEqualTo(403)
     }
 
     @Test
@@ -76,7 +79,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
         given(assistancePlanPreviewService.getPreviewsBySponsorId(5L))
             .willReturn(listOf(previewResponse(id = 3L, isFavorite = false)))
 
-        val result = mockMvc.get("/assistance_plans/sponsor/5/preview").andReturn()
+        val result = mockMvc.get("/api/assistance_plans/sponsor/5/preview").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":3")
@@ -87,7 +90,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
         given(assistancePlanPreviewService.getFavoritePreviews())
             .willReturn(listOf(previewResponse(id = 4L, isFavorite = true)))
 
-        val result = mockMvc.get("/assistance_plans/favorites/preview").andReturn()
+        val result = mockMvc.get("/api/assistance_plans/favorites/preview").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":4")
@@ -98,7 +101,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
     fun getFavoritePreviews_serviceThrows_returnsBadRequest() {
         doThrow(IllegalArgumentException("boom")).`when`(assistancePlanPreviewService).getFavoritePreviews()
 
-        assertThat(mockMvc.get("/assistance_plans/favorites/preview").andReturn().response.status).isEqualTo(400)
+        assertThat(mockMvc.get("/api/assistance_plans/favorites/preview").andReturn().response.status).isEqualTo(400)
     }
 
     @Test
@@ -115,7 +118,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
             )
         )
 
-        val result = mockMvc.get("/assistance_plans/client/3/existing").andReturn()
+        val result = mockMvc.get("/api/assistance_plans/client/3/existing").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":99")
@@ -126,7 +129,7 @@ class AssistancePlanPreviewControllerWebMvcTest {
     fun getExistingByClientId_unknownClient_returnsNotFound() {
         given(assistancePlanPreviewService.getExistingByClientId(3L)).willReturn(null)
 
-        assertThat(mockMvc.get("/assistance_plans/client/3/existing").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/assistance_plans/client/3/existing").andReturn().response.status).isEqualTo(404)
     }
 
     private fun previewResponse(id: Long, isFavorite: Boolean): AssistancePlanPreviewResponse {
@@ -143,6 +146,10 @@ class AssistancePlanPreviewControllerWebMvcTest {
             start = LocalDate.of(2026, 1, 1),
             end = LocalDate.of(2026, 12, 31),
             isActive = true,
+            phase = AssistancePlanPhase.ACTIVE,
+            daysUntilStart = null,
+            daysUntilEnd = 10,
+            endWarning = AssistancePlanEndWarning.NONE,
             isFavorite = isFavorite,
             hasIllegalHours = false,
             hourMode = AssistancePlanHourMode.EXACT,
@@ -158,7 +165,9 @@ class AssistancePlanPreviewControllerWebMvcTest {
             approvedHoursThisAssistancePlanTill = 366.0,
             approvedHoursThisAssistancePlan = 366.0,
             executedHoursThisAssistancePlan = 100.0,
-            approvedHoursLeftThisAssistancePlan = 266.0
+            approvedHoursLeftThisAssistancePlan = 266.0,
+            hoursStatusThisYear = AssistancePlanHoursStatus.OK,
+            hoursStatusThisAssistancePlan = AssistancePlanHoursStatus.OK
         )
     }
 }

@@ -39,7 +39,7 @@ class AuthenticationControllerWebMvcTest {
             .willThrow(DisabledException("User is disabled"))
 
         // When
-        val result = mockMvc.post("/login") {
+        val result = mockMvc.post("/api/login") {
             contentType = MediaType.APPLICATION_JSON
             content = """
                 {
@@ -61,7 +61,7 @@ class AuthenticationControllerWebMvcTest {
         )
 
         // When
-        val result = mockMvc.post("/login") {
+        val result = mockMvc.post("/api/login") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"username":"max","password":"secret"}"""
         }.andReturn()
@@ -78,7 +78,7 @@ class AuthenticationControllerWebMvcTest {
         given(authenticationService.changePassword(any())).willReturn(ChangePasswordResult.WrongOldPassword)
 
         // When
-        val result = mockMvc.post("/password") {
+        val result = mockMvc.post("/api/password") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"oldPassword":"wrongpw","newPassword":"newpassword"}"""
         }.andReturn()
@@ -89,12 +89,28 @@ class AuthenticationControllerWebMvcTest {
     }
 
     @Test
+    fun changePassword_weakNewPassword_returnsBadRequestWithCode() {
+        // Given
+        given(authenticationService.changePassword(any())).willReturn(ChangePasswordResult.WeakNewPassword)
+
+        // When
+        val result = mockMvc.post("/api/password") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"oldPassword":"oldpassword","newPassword":"weak"}"""
+        }.andReturn()
+
+        // Then
+        assertThat(result.response.status).isEqualTo(400)
+        assertThat(result.response.contentAsString).contains("\"code\":\"password.weak\"")
+    }
+
+    @Test
     fun changePassword_employeeNotFound_returnsNotFound() {
         // Given
         given(authenticationService.changePassword(any())).willReturn(ChangePasswordResult.EmployeeNotFound)
 
         // When
-        val result = mockMvc.post("/password") {
+        val result = mockMvc.post("/api/password") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"oldPassword":"oldpassword","newPassword":"newpassword"}"""
         }.andReturn()
@@ -109,7 +125,7 @@ class AuthenticationControllerWebMvcTest {
         given(authenticationService.changePassword(any())).willReturn(ChangePasswordResult.Success)
 
         // When
-        val result = mockMvc.post("/password") {
+        val result = mockMvc.post("/api/password") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"oldPassword":"oldpassword","newPassword":"newpassword"}"""
         }.andReturn()
@@ -121,7 +137,7 @@ class AuthenticationControllerWebMvcTest {
     @Test
     fun changePassword_blankFields_returnsBadRequestWithoutCallingService() {
         // When
-        val result = mockMvc.post("/password") {
+        val result = mockMvc.post("/api/password") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"oldPassword":"","newPassword":""}"""
         }.andReturn()
@@ -136,7 +152,7 @@ class AuthenticationControllerWebMvcTest {
         given(authenticationService.getCurrentEmployee()).willReturn(null)
 
         // When
-        val result = mockMvc.get("/user").andReturn()
+        val result = mockMvc.get("/api/user").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -148,7 +164,7 @@ class AuthenticationControllerWebMvcTest {
         given(authenticationService.getCurrentEmployee()).willReturn(EmployeeDetailResponse(id = 7))
 
         // When
-        val result = mockMvc.get("/user").andReturn()
+        val result = mockMvc.get("/api/user").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)

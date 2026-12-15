@@ -134,18 +134,75 @@ Die aktuelle OpenFLS-Datenbank enthält keine Routinen oder Events. Werden solch
 Objekte später eingeführt, muss der Dump-Aufruf bewusst erweitert werden; MySQL
 benötigt dafür zusätzliche globale Leserechte.
 
-Ein Backup kann mit einem isolierten Restore-Test geprüft werden:
+## Alarmierung (Dead-Man's-Switch)
+
+`docker ps` zeigt `unhealthy`, benachrichtigt aber niemanden. Optional ruft der
+Backup-Dienst nach jedem erfolgreichen Backup eine URL auf (`BACKUP_PING_URL`), bei
+einem Fehler `<URL>/fail`; ebenso `restore-verify` nach jedem Restore-Test
+(`RESTORE_TEST_PING_URL`). Die URLs gehören einem Monitoring-Dienst wie
+[healthchecks.io](https://healthchecks.io) oder einer selbst gehosteten Instanz, die
+bei **ausbleibendem** Ping per Mail oder Chat alarmiert, auch wenn der Container
+oder der ganze Server ausgefallen ist. Es werden nur der Aufruf und keine Daten
+gesendet; ein nicht erreichbarer Monitoring-Dienst lässt Backup und Test nie
+scheitern (Log-Ereignis `ping.failed`).
+
+Empfohlene Periode im Monitoring: Backup = `BACKUP_INTERVAL_DAYS` + 6 h Karenz,
+Restore-Test = `RESTORE_TEST_INTERVAL_DAYS` + 1 Tag. Beide Variablen stehen leer
+(= aus) in `docker/docker-compose.env`. Die URL ist ein Geheimnis (wer sie kennt,
+kann „ok“ melden) und gehört nicht in versionierte Dateien des Repositories,
+sondern nur in die Datei auf dem Kundenserver.
+
+## Automatischer Restore-Test
+
+Der Compose-Service `restore-verify` (gleiches MySQL-Image, **ohne Zugriff auf die Produktiv-DB** (eigenes Netz, nur ausgehend für den optionalen Ping),
+ohne Secrets, Backups nur lesend, Datenverzeichnis im tmpfs) prüft beim Start und
+danach alle `RESTORE_TEST_INTERVAL_DAYS` Tage (Standard 7) die neueste Sicherung;
+nach einem Fehlschlag wiederholt er stündlich. Er braucht kein Docker-Socket und
+berührt die Produktiv-Datenbank nie.
+
+Geprüft wird: Prüfsumme, `gzip -t`, Abschlussmarker des Dumps (Schutz gegen
+abgeschnittene Dumps), Import in eine eigene `mysqld`-Instanz, vorhandene
+Flyway-Historie, und der Abgleich mit der `<zeitpunkt>-openfls.json` des Backups:
+gleiche höchste Flyway-Version, alle Tabellen vorhanden, Tabellen, die beim Backup
+Daten hatten, sind nicht leer. Die Zeilenzahlen sind bewusst nur ein Richtwert
+(zwischen Dump und Zählung kann geschrieben worden sein). Ältere Backups ohne
+Metadaten bekommen nur die Basisprüfung.
+
+Ergebnis: `status/restore-test-latest.json` und `status/restore-test-history.jsonl`.
+Der Dienst gilt als `unhealthy`, und die Oberfläche zeigt eine Warnung, wenn der
+letzte erfolgreiche Test fehlt, fehlgeschlagen oder älter als
+`RESTORE_TEST_MAX_AGE_DAYS` (Standard 10) ist. Beide Werte stehen in
+`docker/docker-compose.env`.
+
+Einen Test sofort starten (optional mit einer Sicherung als Pfad im Container):
 
 ```bash
 scripts/database_restore_test.sh
+scripts/database_restore_test.sh /backup/<zeitpunkt>-openfls.sql.gz
 ```
 
-Der Test verwendet standardmäßig die neueste `.sql.gz`-Sicherung, importiert sie
-in eine eigene temporäre MySQL-Instanz ohne veröffentlichte Ports, prüft Tabellen
-und Flyway-Historie und entfernt Container, Netzwerk und Test-Volume danach
-wieder. Das Ergebnis steht in `status/restore-test-latest.json`. Eine bestimmte
-Sicherung kann als erstes Argument übergeben werden. Der Produktiv-Restore
-bleibt ein berechtigter Administrationsvorgang.
+Der Produktiv-Restore bleibt ein berechtigter Administrationsvorgang.
+
+## Produktiv-Restore: Schutzmechanismen
+
+`scripts/database_restore.sh` ändert vor dem Stoppen der Dienste nichts, wenn eine
+Vorprüfung scheitert:
+
+- Es werden nur die Dienste gestoppt (`compose stop`, außer `db`), nicht der ganze
+  Stack abgebaut. Netz und Volumes bleiben; `backup` und `restore-verify` laufen
+  währenddessen bewusst nicht, damit sie keinen halben Stand sichern oder testen.
+  Die Datenbank wird per `DROP DATABASE` + `CREATE DATABASE` neu angelegt, die
+  Rechte von Anwendungs- und Backup-Konto bleiben erhalten.
+- Prüfsumme, `gzip -t` bzw. `tar -t` und Abschlussmarker der Sicherung.
+- **Verbindliche Vorab-Sicherung** des aktuellen Stands über den Backup-Dienst. Sie
+  zählt nur, wenn danach ein neuer erfolgreicher Lauf im Status steht. Fehlt der
+  laufende Backup-Dienst oder scheitert die Sicherung, **bricht der Restore ab**.
+  Ausnahmen: eine leere Datenbank (Neuaufbau) oder das ausdrückliche
+  `--no-pre-backup`.
+- **Bei einem Fehler nach dem Stoppen werden die Dienste nicht wieder gestartet.** Die
+  Datenbank kann halb importiert sein; ein startendes Backend würde darauf
+  Flyway-Migrationen anwenden. Die Fehlermeldung nennt die Vorab-Sicherung und den
+  Befehl für den Rollback (`scripts/database_restore.sh --no-pre-backup <datei>`).
 
 Für Bestandskunden beschreibt [backup-migration.md](backup-migration.md) die
 sichere Umstellung auf den neuen Service vor einem OpenFLS-Release.
@@ -177,11 +234,13 @@ Statusformat wird dafür nicht vorausgesetzt.
      `.sql.gz` erwartet). Ein `.sql.gz` **ohne** danebenliegende `.sha256`-Datei
      wird mit `--skip-checksum` eingespielt.
    - Bestätigung mit `restore` eingeben, oder `-y` für den nicht-interaktiven
-     Lauf. Das Skript stoppt den Stack, startet nur `db`, legt das Schema an
-     (`CREATE DATABASE IF NOT EXISTS`), importiert und fährt alles wieder hoch.
+     Lauf. Das Skript stoppt alle Dienste außer `db`, legt das Schema neu an
+     (`DROP DATABASE` + `CREATE DATABASE`, es bleiben also keine Tabellen eines
+     neueren Schemas zurück), importiert und startet alles wieder.
 
-3. **Für einen reinen Alt-Stand** vorher das Datenvolume leeren, damit keine
-   Tabellen einer neueren Schema-Version zurückbleiben:
+3. **Für einen reinen Alt-Stand** das Datenvolume nicht mehr leeren müssen: das
+   Skript legt die Datenbank ohnehin neu an. Wer trotzdem bei einer komplett leeren
+   Installation beginnen will:
 
    ```bash
    docker compose -f docker/docker-compose.yml down -v

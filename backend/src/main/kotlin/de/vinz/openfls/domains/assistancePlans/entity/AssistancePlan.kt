@@ -43,7 +43,7 @@ class AssistancePlan(
         @OneToMany(cascade = [CascadeType.ALL], mappedBy = "assistancePlan", fetch = FetchType.LAZY, orphanRemoval = true)
         var hours: MutableSet<AssistancePlanHour> = mutableSetOf(),
 
-        @OneToMany(mappedBy = "assistancePlan", cascade = [CascadeType.ALL], fetch = FetchType.LAZY)
+        @OneToMany(mappedBy = "assistancePlan", cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH], fetch = FetchType.LAZY)
         var services: MutableSet<Service> = mutableSetOf(),
 
         @ManyToOne(fetch = FetchType.LAZY)

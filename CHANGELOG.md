@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## 3.1.0
 
+#### Infrastructure
+- The frontend is now delivered by the backend (static resources, REST API under `/api`); the separate frontend container/image `openfls-frontend` is no longer needed. Update `docker-compose*.yml` and the nginx configs from the repository.
+
 #### Features
 - add "whats new?" page with information about the new features of the current version
 

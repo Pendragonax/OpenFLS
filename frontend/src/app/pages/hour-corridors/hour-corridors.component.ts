@@ -1,4 +1,5 @@
 import {Component, OnInit} from '@angular/core';
+import {deleteFailureMessage} from '../../shared/helpers/delete-error';
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
 import {Sort} from '@angular/material/sort';
 import {AbstractControl, UntypedFormControl, UntypedFormGroup, ValidationErrors, Validators} from '@angular/forms';
@@ -208,7 +209,7 @@ export class HourCorridorsComponent extends TablePageComponent<HourCorridorDto, 
 
     this.hourCorridorService.delete(value.id).subscribe({
       next: () => this.handleSuccess('Stundenkorridor gelöscht'),
-      error: () => this.handleFailure('Fehler beim löschen')
+      error: (error) => this.handleFailure(deleteFailureMessage(error))
     });
   }
 

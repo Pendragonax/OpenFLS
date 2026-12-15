@@ -38,6 +38,7 @@ export interface BackupStatusDto {
   lastBackup: BackupRunDto | null;
   lastRestoreTest: BackupRunDto | null;
   backupOverdue: boolean;
+  restoreTestOverdue: boolean;
   maxAgeHours: number;
   overall: BackupOverall;
   config: BackupConfigDto | null;

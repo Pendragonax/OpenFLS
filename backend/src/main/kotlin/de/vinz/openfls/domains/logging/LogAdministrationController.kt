@@ -1,11 +1,13 @@
 package de.vinz.openfls.domains.logging
 
+import de.vinz.openfls.domains.logging.dto.LogDeleteResponse
 import de.vinz.openfls.domains.logging.dto.LogLevelRequest
 import de.vinz.openfls.domains.logging.dto.LogPageResponse
 import de.vinz.openfls.domains.logging.dto.LogQueryRequest
 import de.vinz.openfls.domains.logging.dto.LogSettingsResponse
 import de.vinz.openfls.domains.logging.service.LogAdministrationService
 import de.vinz.openfls.logging.StructuredLog
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -42,7 +44,8 @@ class LogAdministrationController(private val logService: LogAdministrationServi
     }
 
     @DeleteMapping("/settings") fun resetLevels(): LogSettingsResponse { logService.resetLevels(); StructuredLog.audit("logging.level.reset_all", "success"); return logService.settings() }
-    @DeleteMapping fun delete(@RequestParam(required = false) from: String?) { logService.deleteFrom(from?.let(Instant::parse)); StructuredLog.audit("logging.technical.delete", "success") }
+    @DeleteMapping fun delete(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: Instant?): LogDeleteResponse =
+        logService.deleteFrom(from).also { StructuredLog.audit("logging.technical.delete", "success") }
 
     @GetMapping("/export") fun export(query: LogQueryRequest): ResponseEntity<StreamingResponseBody> = ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=openhls-logs.zip")

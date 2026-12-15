@@ -1,5 +1,7 @@
 package de.vinz.openfls.domains.sponsors
 
+import de.vinz.openfls.domains.sponsors.service.SponsorDeletionService
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.sponsors.dto.SponsorCreateRequest
 import de.vinz.openfls.domains.sponsors.dto.SponsorDeleteResult
 import de.vinz.openfls.domains.sponsors.dto.SponsorUpdateRequest
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*
 @RestController
 @RequestMapping("/sponsors")
 class SponsorController(val sponsorService: SponsorService,
+                        val sponsorDeletionService: SponsorDeletionService,
                         val performanceLoggingService: PerformanceLoggingService) {
 
     private val logger: Logger = LoggerFactory.getLogger(SponsorController::class.java)
@@ -62,9 +65,10 @@ class SponsorController(val sponsorService: SponsorService,
         val startMs = System.currentTimeMillis()
 
         return try {
-            when (val result = sponsorService.delete(id)) {
+            when (val result = sponsorDeletionService.delete(id)) {
                 is SponsorDeleteResult.Success -> ResponseEntity.ok(result.response)
                 SponsorDeleteResult.NotFound -> sponsorNotFound()
+            is SponsorDeleteResult.InUse -> DeleteConflictResponse.inUse("sponsor", result.usages)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

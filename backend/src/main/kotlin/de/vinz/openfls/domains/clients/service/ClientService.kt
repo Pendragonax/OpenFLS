@@ -118,4 +118,7 @@ class ClientService(
     private fun isVisible(client: Client, includeArchived: Boolean, leadingInstitutionIds: List<Long>): Boolean {
         return !client.archived || includeArchived || leadingInstitutionIds.contains(client.institution?.id ?: 0)
     }
+
+    @Transactional(readOnly = true)
+    fun countClientsByCategoryTemplateId(categoryTemplateId: Long): Long = clientRepository.countByCategoryTemplateId(categoryTemplateId)
 }

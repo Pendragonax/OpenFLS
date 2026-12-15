@@ -6,6 +6,7 @@ import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanService
 import de.vinz.openfls.domains.goals.dto.GoalCreateRequest
 import de.vinz.openfls.domains.goals.dto.GoalCreateResult
 import de.vinz.openfls.domains.goals.dto.GoalDeleteResult
+import de.vinz.openfls.domains.goals.dto.GoalDto
 import de.vinz.openfls.domains.goals.dto.GoalHourRequest
 import de.vinz.openfls.domains.goals.dto.GoalResponse
 import de.vinz.openfls.domains.goals.dto.GoalUpdateRequest
@@ -132,6 +133,11 @@ class GoalService(
         return goalRepository.findByAssistancePlanId(id).map { GoalWithHoursResponse.from(it) }
     }
 
+    @Transactional(readOnly = true)
+    fun getGoalsByAssistancePlanId(assistancePlanId: Long): List<GoalDto> {
+        return goalRepository.findGoalDtosByAssistancePlanId(assistancePlanId)
+    }
+
     @InternalEntityApi
     @Transactional(readOnly = true)
     fun getEntityById(id: Long): Goal? {
@@ -145,4 +151,10 @@ class GoalService(
         hour.goal = goal
         return hour
     }
+
+    @Transactional(readOnly = true)
+    fun countGoalsByInstitutionId(institutionId: Long): Long = goalRepository.countByInstitutionId(institutionId)
+
+    @Transactional(readOnly = true)
+    fun countGoalHoursByHourTypeId(hourTypeId: Long): Long = goalRepository.countHoursByHourTypeId(hourTypeId)
 }

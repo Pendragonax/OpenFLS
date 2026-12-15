@@ -1,9 +1,19 @@
 package de.vinz.openfls.domains.clients.service
 
+import de.vinz.openfls.domains.documents.dto.CrisisPlanResponse
+import de.vinz.openfls.domains.documents.dto.CrisisPlanStatus
+import de.vinz.openfls.domains.documents.service.CrisisPlanStatusService
 import de.vinz.openfls.domains.assistancePlans.entity.AssistancePlanHourMode
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPeriodDto
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanEndWarning
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanHoursStatus
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPhase
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewResponse
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanSettingsResponse
 import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanPreviewService
+import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanSettingsService
+import de.vinz.openfls.domains.clients.dto.ClientServiceStaleness
+import de.vinz.openfls.domains.services.dto.ClientWeeklyMinutesResponse
 import de.vinz.openfls.domains.clientTasks.service.ClientTaskService
 import de.vinz.openfls.domains.clientTasks.dto.ClientTaskCountDto
 import de.vinz.openfls.domains.clientTasks.dto.ClientTaskResponse
@@ -16,6 +26,7 @@ import de.vinz.openfls.domains.permissions.service.AccessService
 import de.vinz.openfls.domains.clients.dto.ClientDetailResponse
 import de.vinz.openfls.domains.clients.dto.ClientFavoriteRowDto
 import de.vinz.openfls.domains.services.dto.ClientLatestServiceResponse
+import de.vinz.openfls.domains.services.dto.ClientTeamMemberDto
 import de.vinz.openfls.domains.services.service.ServiceService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -42,6 +53,8 @@ class ClientDashboardServiceTest {
     private val assistancePlanPreviewService: AssistancePlanPreviewService = mock()
     private val serviceService: ServiceService = mock()
     private val clientTaskService: ClientTaskService = mock()
+    private val settingsService: AssistancePlanSettingsService = mock()
+    private val crisisPlanStatusService: CrisisPlanStatusService = mock()
 
     private val clientDashboardService = ClientDashboardService(
         clientService,
@@ -50,12 +63,24 @@ class ClientDashboardServiceTest {
         assistancePlanPreviewService,
         serviceService,
         clientTaskService,
+        settingsService,
+        crisisPlanStatusService,
         clock
     )
 
     @BeforeEach
     fun setUp() {
+        whenever(crisisPlanStatusService.getCrisisPlanByClientId(any(), any())).thenReturn(
+            CrisisPlanResponse(CrisisPlanStatus.MISSING, null, null, null, null, null, null, null, null, 0)
+        )
         whenever(accessService.getId()).thenReturn(7L)
+        whenever(serviceService.getTeamByAssistancePlanId(any(), any(), any(), any())).thenReturn(emptyList())
+        whenever(settingsService.get()).thenReturn(
+            AssistancePlanSettingsResponse(
+                endWarningDays = 30, endCriticalDays = 7,
+                serviceStaleWarningDays = 14, serviceStaleCriticalDays = 28, weeklyOverviewWeeks = 12, crisisPlanReviewDays = 180
+            )
+        )
     }
 
     @Test
@@ -203,6 +228,99 @@ class ClientDashboardServiceTest {
         assertThat(favorites.first().archived).isTrue()
     }
 
+    @Test
+    fun getDashboard_staleness_followsSettingsThresholds() {
+        fun stalenessFor(daysAgo: Long): ClientServiceStaleness {
+            givenClient()
+            givenAccess(readableInstitutionIds = listOf(5L))
+            whenever(clientDashboardRepository.findFavoriteClientIdsByEmployeeId(7L)).thenReturn(emptyList())
+            whenever(assistancePlanPreviewService.getPreviewsByClientIdAndEmployeeId(1L, 7L, false)).thenReturn(listOf(runningPlan()))
+            whenever(serviceService.getLatestServicesByClientId(any(), any(), any(), any(), any()))
+                .thenReturn(listOf(latestService().copy(start = today.minusDays(daysAgo).atTime(9, 0))))
+            whenever(clientTaskService.getOpenTasksByClientId(any())).thenReturn(emptyList())
+            val dashboard = dashboardOf(1L)
+            assertThat(dashboard.daysSinceLastService).isEqualTo(daysAgo)
+            return dashboard.serviceStaleness
+        }
+
+        assertThat(stalenessFor(13)).isEqualTo(ClientServiceStaleness.NONE)
+        assertThat(stalenessFor(14)).isEqualTo(ClientServiceStaleness.WARNING)
+        assertThat(stalenessFor(27)).isEqualTo(ClientServiceStaleness.WARNING)
+        assertThat(stalenessFor(28)).isEqualTo(ClientServiceStaleness.CRITICAL)
+    }
+
+    @Test
+    fun getDashboard_staleness_isNoneWithoutRunningPlanOrWithoutEntries() {
+        givenClient()
+        givenAccess(readableInstitutionIds = listOf(5L))
+        whenever(clientDashboardRepository.findFavoriteClientIdsByEmployeeId(7L)).thenReturn(emptyList())
+        whenever(assistancePlanPreviewService.getPreviewsByClientIdAndEmployeeId(1L, 7L, false)).thenReturn(listOf(endedPlan()))
+        whenever(serviceService.getLatestServicesByClientId(any(), any(), any(), any(), any()))
+            .thenReturn(listOf(latestService().copy(start = today.minusDays(90).atTime(9, 0))))
+        whenever(clientTaskService.getOpenTasksByClientId(any())).thenReturn(emptyList())
+
+        val withoutRunningPlan = dashboardOf(1L)
+        assertThat(withoutRunningPlan.daysSinceLastService).isEqualTo(90)
+        assertThat(withoutRunningPlan.serviceStaleness).isEqualTo(ClientServiceStaleness.NONE)
+
+        whenever(assistancePlanPreviewService.getPreviewsByClientIdAndEmployeeId(1L, 7L, false)).thenReturn(listOf(runningPlan()))
+        whenever(serviceService.getLatestServicesByClientId(any(), any(), any(), any(), any())).thenReturn(emptyList())
+
+        val withoutEntries = dashboardOf(1L)
+        assertThat(withoutEntries.daysSinceLastService).isNull()
+        assertThat(withoutEntries.serviceStaleness).isEqualTo(ClientServiceStaleness.NONE)
+    }
+
+    @Test
+    fun getDashboard_weeklyMinutes_useConfiguredNumberOfWeeks() {
+        givenClient()
+        givenAccess(readableInstitutionIds = listOf(5L))
+        whenever(settingsService.get()).thenReturn(
+            AssistancePlanSettingsResponse(30, 7, 14, 28, weeklyOverviewWeeks = 8, crisisPlanReviewDays = 180)
+        )
+        whenever(clientDashboardRepository.findFavoriteClientIdsByEmployeeId(7L)).thenReturn(emptyList())
+        whenever(assistancePlanPreviewService.getPreviewsByClientIdAndEmployeeId(1L, 7L, false)).thenReturn(emptyList())
+        whenever(serviceService.getLatestServicesByClientId(any(), any(), any(), any(), any())).thenReturn(emptyList())
+        val weeks = listOf(ClientWeeklyMinutesResponse(LocalDate.of(2026, 3, 2), 300))
+        whenever(serviceService.getWeeklyMinutesByClientId(1L, 7L, listOf(5L), false, 8, today)).thenReturn(weeks)
+        whenever(clientTaskService.getOpenTasksByClientId(any())).thenReturn(emptyList())
+
+        assertThat(dashboardOf(1L).weeklyMinutes).isEqualTo(weeks)
+    }
+
+    @Test
+    fun getDashboard_runningPlan_addsTeamOfThatPlanSortedByLastDocumentationAndKeepsOnlyNames() {
+        givenClient()
+        givenAccess(readableInstitutionIds = listOf(5L))
+        whenever(clientDashboardRepository.findFavoriteClientIdsByEmployeeId(7L)).thenReturn(emptyList())
+        whenever(assistancePlanPreviewService.getPreviewsByClientIdAndEmployeeId(1L, 7L, false)).thenReturn(listOf(runningPlan()))
+        whenever(serviceService.getLatestServicesByClientId(any(), any(), any(), any(), any())).thenReturn(emptyList())
+        whenever(clientTaskService.getOpenTasksByClientId(any())).thenReturn(emptyList())
+        whenever(serviceService.getTeamByAssistancePlanId(1L, 7L, listOf(5L), false)).thenReturn(
+            listOf(
+                ClientTeamMemberDto(1, "Alt", "Älter", true, 5, LocalDateTime.of(2026, 1, 5, 9, 0)),
+                ClientTeamMemberDto(2, "Neu", "Neuer", false, 2, LocalDateTime.of(2026, 3, 5, 9, 0))
+            )
+        )
+
+        val team = dashboardOf(1L).team
+
+        assertThat(team.map { it.lastName }).containsExactly("Neuer", "Älter")
+        assertThat(team.last().archived).isTrue()
+        assertThat(team.first().lastServiceDate).isEqualTo(LocalDate.of(2026, 3, 5))
+    }
+
+    @Test
+    fun getDashboard_noRunningPlanOrNoReadRight_loadsNoTeam() {
+        givenClient()
+        givenAccess(readableInstitutionIds = emptyList())
+        whenever(clientDashboardRepository.findFavoriteClientIdsByEmployeeId(7L)).thenReturn(emptyList())
+        whenever(clientTaskService.getOpenTasksByClientId(any())).thenReturn(emptyList())
+
+        assertThat(dashboardOf(1L).team).isEmpty()
+        verify(serviceService, never()).getTeamByAssistancePlanId(any(), any(), any(), any())
+    }
+
     private fun dashboardOf(clientId: Long): ClientDashboardResponse {
         val result = clientDashboardService.getDashboard(clientId)
         check(result is ClientDashboardResult.Success) { "expected Success but was $result" }
@@ -265,6 +383,14 @@ class ClientDashboardServiceTest {
         start = start,
         end = end,
         isActive = !start.isAfter(today) && !end.isBefore(today),
+        phase = when {
+            start.isAfter(today) -> AssistancePlanPhase.UPCOMING
+            end.isBefore(today) -> AssistancePlanPhase.ENDED
+            else -> AssistancePlanPhase.ACTIVE
+        },
+        daysUntilStart = null,
+        daysUntilEnd = 10,
+        endWarning = AssistancePlanEndWarning.NONE,
         isFavorite = false,
         hasIllegalHours = false,
         hourMode = AssistancePlanHourMode.EXACT,
@@ -280,7 +406,9 @@ class ClientDashboardServiceTest {
         approvedHoursThisAssistancePlanTill = 0.0,
         approvedHoursThisAssistancePlan = 50.0,
         executedHoursThisAssistancePlan = 45.0,
-        approvedHoursLeftThisAssistancePlan = 5.0
+        approvedHoursLeftThisAssistancePlan = 5.0,
+        hoursStatusThisYear = AssistancePlanHoursStatus.OK,
+        hoursStatusThisAssistancePlan = AssistancePlanHoursStatus.OK
     )
 
     private fun latestService() = ClientLatestServiceResponse(

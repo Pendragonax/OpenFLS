@@ -1,6 +1,9 @@
 package de.vinz.openfls.domains.clients
 
 import de.vinz.openfls.domains.clients.dto.ClientDashboardResult
+import de.vinz.openfls.domains.clients.dto.ClientProjectionPeriod
+import de.vinz.openfls.domains.clients.dto.ClientProjectionResult
+import de.vinz.openfls.domains.clients.service.ClientProjectionService
 import de.vinz.openfls.domains.clients.service.ClientDashboardService
 import de.vinz.openfls.domains.employees.dto.EmployeeFavoriteResult
 import de.vinz.openfls.domains.employees.service.EmployeeFavoriteService
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/client_dashboards")
 class ClientDashboardController(
     private val clientDashboardService: ClientDashboardService,
+    private val clientProjectionService: ClientProjectionService,
     private val employeeFavoriteService: EmployeeFavoriteService,
     private val accessService: AccessService,
     private val performanceLoggingService: PerformanceLoggingService
@@ -42,6 +46,28 @@ class ClientDashboardController(
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
         } finally {
             performanceLoggingService.logPerformance("getDashboard", startMs, logger)
+        }
+    }
+
+    /** Hochrechnung auf Anfrage; zu teuer für den Standardaufruf der Übersicht. */
+    @GetMapping("client/{clientId}/projection")
+    fun getProjection(
+        @PathVariable clientId: Long,
+        @RequestParam(defaultValue = "PLAN") period: ClientProjectionPeriod
+    ): Any {
+        val startMs = System.currentTimeMillis()
+
+        return try {
+            when (val result = clientProjectionService.getProjection(clientId, period)) {
+                is ClientProjectionResult.Success -> ResponseEntity.ok(result.response)
+                ClientProjectionResult.NotFound -> ResponseEntity("Klient:in nicht gefunden", HttpStatus.NOT_FOUND)
+                ClientProjectionResult.Forbidden ->
+                    ResponseEntity("Keine Berechtigung für die Hochrechnung dieser Klient:in", HttpStatus.FORBIDDEN)
+            }
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getProjection", startMs, logger)
         }
     }
 

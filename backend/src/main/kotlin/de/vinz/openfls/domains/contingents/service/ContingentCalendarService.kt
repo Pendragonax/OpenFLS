@@ -30,10 +30,11 @@ class ContingentCalendarService(
     fun generateContingentCalendarFor(employeeId: Long, end: LocalDate): ContingentCalendarResponse {
         val start = end.minusYears(1)
         val contingents = contingentService.getAllEntitiesByEmployeeId(employeeId)
-        val absenceDates = absenceService.getAllEntitiesByEmployeeId(employeeId).map { it.absenceDate }.toMutableList()
+        val absenceDates = absenceService.getAllEntitiesByEmployeeId(employeeId).map { it.absenceDate }
         val calendarDayInformations =
-            generateContingentCalendarDaysFor(employeeId, start, end, contingents, absenceDates)
-        val absenceDays = absenceDates.map { date ->
+            generateContingentCalendarDaysFor(employeeId, start, end, contingents, absenceDates.toSet())
+        val serviceDates = calendarDayInformations.map { it.date }.toSet()
+        val absenceDays = absenceDates.filter { it !in serviceDates }.map { date ->
             generate(date, 0, 0, true)
         }
 
@@ -43,7 +44,9 @@ class ContingentCalendarService(
         val lastMonthInformation =
             generateForThisMonth(end, calendarDayInformations, contingents, absenceDates)
 
-        val allDays = (calendarDayInformations + absenceDays).sortedBy { it.date }
+        val missingDays = generateMissingDays(start, end, serviceDates, absenceDates.toSet(), contingents)
+
+        val allDays = (calendarDayInformations + absenceDays + missingDays).sortedBy { it.date }
         return ContingentCalendarResponse(
             employeeId,
             allDays,
@@ -51,6 +54,29 @@ class ContingentCalendarService(
             lastWeekInformation,
             lastMonthInformation
         )
+    }
+
+    /**
+     * Vergangene Tage mit Soll (kein Wochenende, kein Feiertag, Kontingent gültig), an denen weder Leistungen
+     * erfasst noch Abwesenheit eingetragen ist: Soll mit 0 geleistet, gelten damit als „nicht erfüllt“. Heute zählt nicht.
+     */
+    private fun generateMissingDays(
+        start: LocalDate,
+        end: LocalDate,
+        serviceDates: Set<LocalDate>,
+        absenceDates: Set<LocalDate>,
+        contingents: List<Contingent>
+    ): List<ContingentCalendarDayResponse> {
+        val lastDay = minOf(end, LocalDate.now(clock).minusDays(1))
+        if (lastDay.isBefore(start)) return emptyList()
+
+        return start.datesUntil(lastDay.plusDays(1)).toList()
+            .filter { it !in serviceDates && it !in absenceDates }
+            .mapNotNull { date ->
+                val contingentMinutes =
+                    ceil(contingentCalculationService.calculateContingentMinutesForWorkdayBy(date, contingents)).toInt()
+                if (contingentMinutes > 0) generate(date, 0, contingentMinutes, false) else null
+            }
     }
 
     private fun generateForToday(
@@ -114,7 +140,7 @@ class ContingentCalendarService(
         start: LocalDate,
         end: LocalDate,
         contingents: List<Contingent>,
-        absenceDates: MutableList<LocalDate>
+        absenceDates: Set<LocalDate>
     ): List<ContingentCalendarDayResponse> {
         return serviceService.getCalendarServicesByEmployeeIdAndStartAndEnd(employeeId, start, end)
             .groupBy { it.start.toLocalDate() }
@@ -122,20 +148,17 @@ class ContingentCalendarService(
                 val minutes = it.value.sumOf { service -> service.minutes }
                 val contingentMinutes =
                     ceil(contingentCalculationService.calculateContingentMinutesForWorkdayBy(it.key, contingents)).toInt()
-                val absentFound = absenceDates.contains(it.key)
-                if (absentFound) {
-                    absenceDates.remove(it.key)
-                }
-                generate(it.key, minutes, contingentMinutes, absentFound)
+                generate(it.key, minutes, contingentMinutes, absenceDates.contains(it.key))
             }
     }
 
+    /** Abwesenheit wiegt schwerer als Leistungen: Leistungen an Abwesenheitstagen zählen nicht. */
     private fun sumExecutedMinutesFor(
         start: LocalDate,
         end: LocalDate,
         calendarDayInformations: List<ContingentCalendarDayResponse>
     ): Int {
-        return calendarDayInformations.filter { !it.date.isBefore(start) && !it.date.isAfter(end) }
+        return calendarDayInformations.filter { !it.absence && !it.date.isBefore(start) && !it.date.isAfter(end) }
             .sumOf { it.executedHours * 60 + it.executedMinutes }
     }
 

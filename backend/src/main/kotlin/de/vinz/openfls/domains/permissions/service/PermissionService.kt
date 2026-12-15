@@ -28,6 +28,15 @@ class PermissionService(
         return permissionRepository.save(permission)
     }
 
+    /** Entzieht alle Rechte der Person, deren Bereich nicht in [keepInstitutionIds] steht. */
+    @Transactional
+    fun deleteByEmployeeIdExceptInstitutionIds(employeeId: Long, keepInstitutionIds: Set<Long>) {
+        permissionRepository.findByEmployeeId(employeeId)
+            .mapNotNull { it.id.institutionId }
+            .filter { it !in keepInstitutionIds }
+            .forEach { permissionRepository.deleteByEmployeeIdAndInstitutionId(employeeId, it) }
+    }
+
     @InternalEntityApi
     @Transactional(readOnly = true)
     fun getAllEntitiesByEmployeeId(employeeId: Long): List<Permission> {

@@ -1,6 +1,8 @@
 package de.vinz.openfls.domains.hourCorridors
 
+import de.vinz.openfls.common.audit.AuditActorService
 import de.vinz.openfls.domains.assistancePlans.entity.AssistancePlan
+import de.vinz.openfls.domains.employees.service.EmployeeAccessService
 import de.vinz.openfls.domains.assistancePlans.repository.AssistancePlanRepository
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorCreateRequest
 import de.vinz.openfls.domains.hourCorridors.dto.HourCorridorCreateResult
@@ -31,7 +33,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.time.LocalDate
 
 @DataJpaTest
-@Import(HourCorridorService::class, TimeConfiguration::class)
+@Import(HourCorridorService::class, AuditActorService::class, TimeConfiguration::class)
 class HourCorridorServiceDataJpaTest {
 
     @Autowired
@@ -60,6 +62,9 @@ class HourCorridorServiceDataJpaTest {
 
     @MockitoBean
     lateinit var hourTypeService: HourTypeService
+
+    @MockitoBean
+    lateinit var employeeAccessService: EmployeeAccessService
 
     @Test
     fun create_validDto_persistsEntity() {

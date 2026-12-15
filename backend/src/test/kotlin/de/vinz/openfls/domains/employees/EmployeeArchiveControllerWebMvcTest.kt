@@ -57,7 +57,7 @@ class EmployeeArchiveControllerWebMvcTest {
         given(employeeArchiveService.getHistory(employeeId)).willReturn(listOf(newest, older))
 
         // When
-        val result = mockMvc.get("/employees/$employeeId/archive/history").andReturn()
+        val result = mockMvc.get("/api/employees/$employeeId/archive/history").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -74,7 +74,7 @@ class EmployeeArchiveControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
 
         // When
-        val result = mockMvc.get("/employees/17/archive/history").andReturn()
+        val result = mockMvc.get("/api/employees/17/archive/history").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(403)
@@ -88,7 +88,7 @@ class EmployeeArchiveControllerWebMvcTest {
         given(employeeArchiveService.getHistory(17L)).willReturn(null)
 
         // When
-        val result = mockMvc.get("/employees/17/archive/history").andReturn()
+        val result = mockMvc.get("/api/employees/17/archive/history").andReturn()
 
         // Then
         assertThat(result.response.status).isEqualTo(404)
@@ -102,7 +102,7 @@ class EmployeeArchiveControllerWebMvcTest {
             .willReturn(EmployeeArchiveResult.Success(historyEntry(id = 19L, reason = "Employee archived")))
 
         // When
-        val result = postJson("/employees/17/archive")
+        val result = postJson("/api/employees/17/archive")
 
         // Then
         assertThat(result.response.status).isEqualTo(200)
@@ -116,7 +116,7 @@ class EmployeeArchiveControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
 
         // When
-        val result = postJson("/employees/17/archive")
+        val result = postJson("/api/employees/17/archive")
 
         // Then
         assertThat(result.response.status).isEqualTo(403)
@@ -131,7 +131,7 @@ class EmployeeArchiveControllerWebMvcTest {
             .willReturn(EmployeeArchiveResult.AlreadyArchived)
 
         // When / Then
-        assertThat(postJson("/employees/17/archive").response.status).isEqualTo(409)
+        assertThat(postJson("/api/employees/17/archive").response.status).isEqualTo(409)
     }
 
     @Test
@@ -142,7 +142,7 @@ class EmployeeArchiveControllerWebMvcTest {
             .willReturn(EmployeeArchiveResult.NotFound)
 
         // When / Then
-        assertThat(postJson("/employees/17/archive").response.status).isEqualTo(404)
+        assertThat(postJson("/api/employees/17/archive").response.status).isEqualTo(404)
     }
 
     @Test
@@ -153,7 +153,7 @@ class EmployeeArchiveControllerWebMvcTest {
             .willReturn(EmployeeArchiveResult.NotArchived)
 
         // When / Then
-        assertThat(postJson("/employees/17/reactivate").response.status).isEqualTo(409)
+        assertThat(postJson("/api/employees/17/reactivate").response.status).isEqualTo(409)
     }
 
     @Test
@@ -162,7 +162,7 @@ class EmployeeArchiveControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
 
         // When / Then
-        assertThat(postJson("/employees/17/reactivate").response.status).isEqualTo(403)
+        assertThat(postJson("/api/employees/17/reactivate").response.status).isEqualTo(403)
     }
 
     private fun postJson(url: String) = mockMvc.post(url) {

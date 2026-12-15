@@ -2,7 +2,9 @@ package de.vinz.openfls.domains.clients.dto
 
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewResponse
 import de.vinz.openfls.domains.clientTasks.dto.ClientTaskResponse
+import de.vinz.openfls.domains.documents.dto.CrisisPlanResponse
 import de.vinz.openfls.domains.services.dto.ClientLatestServiceResponse
+import de.vinz.openfls.domains.services.dto.ClientWeeklyMinutesResponse
 
 /**
  * Everything the client dashboard shows on one page. Each section carries its own
@@ -26,7 +28,17 @@ data class ClientDashboardResponse(
 
     val servicesAccess: ClientDashboardAccess,
     val latestServices: List<ClientLatestServiceResponse>,
+    /** Tage seit der letzten sichtbaren Leistung, `null` ohne Leistung oder ohne Leserecht. */
+    val daysSinceLastService: Long?,
+    /** Nur für nicht archivierte Klient:innen mit laufendem Hilfeplan, sonst NONE. */
+    val serviceStaleness: ClientServiceStaleness,
+    /** Mitarbeitende, die im laufenden Plan dokumentiert haben; leer ohne laufenden Plan oder ohne Leserecht. */
+    val team: List<ClientTeamMemberResponse>,
+    val weeklyMinutes: List<ClientWeeklyMinutesResponse>,
 
     val tasks: List<ClientTaskResponse>,
-    val openTaskCount: Int
+    val openTaskCount: Int,
+
+    /** Zustand des Krisenplans (ohne Inhalt); für archivierte Klient:innen `NONE`. */
+    val crisisPlan: CrisisPlanResponse
 )

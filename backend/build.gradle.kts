@@ -30,6 +30,7 @@ val mysqlConnectorVersion = "26.7.0"
 val commonsCsvVersion = "1.14.1"
 val mockitoKotlinVersion = "6.3.0"
 val archUnitVersion = "1.4.1"
+val springdocVersion = "2.8.17"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
@@ -48,6 +49,8 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")
     implementation("org.apache.commons:commons-csv:$commonsCsvVersion")
+    // OpenAPI-Beschreibung der REST-API (nur JSON, ohne Swagger UI); siehe application.properties.
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:$springdocVersion")
 
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -64,8 +67,34 @@ tasks.withType<KotlinCompile>().configureEach {
     }
 }
 
+// Das gebaute Angular-Frontend (ng build -> frontend/dist/openfls/browser) wird,
+// falls vorhanden, als Static Resource ins Backend-Jar uebernommen. Das Frontend
+// wird hier bewusst nicht gebaut; fehlt es, entsteht ein reines Backend-Jar.
+val frontendDist = layout.projectDirectory.dir("../frontend/dist/openfls/browser")
+
+// Optionales alternatives React-Frontend (frontend-v2, Vite-Build mit base /v2/):
+// wird, falls gebaut, unter /v2/ ausgeliefert. Fehlt es, gibt es nur Angular.
+val frontendV2Dist = layout.projectDirectory.dir("../frontend-v2/dist")
+
+tasks.processResources {
+    from(frontendDist) {
+        into("static")
+    }
+    from(frontendV2Dist) {
+        into("static/v2")
+    }
+}
+
+// Nur das ausfuehrbare Boot-Jar bauen: Das "-plain.jar" wird nicht gebraucht und
+// wuerde im Dockerfile das "COPY build/libs/*.jar app.jar" mehrdeutig machen.
+tasks.jar {
+    enabled = false
+}
+
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // LogEventCatalogTest liest den Event-Katalog; Gradle muss den Test bei Aenderungen neu ausfuehren.
+    inputs.file("../docs/logging-guide.md").withPropertyName("loggingGuide")
     finalizedBy(tasks.jacocoTestReport)
 }
 

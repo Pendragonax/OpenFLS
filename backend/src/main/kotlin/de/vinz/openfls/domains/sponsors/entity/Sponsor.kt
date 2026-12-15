@@ -31,7 +31,6 @@ class Sponsor(
 
         @OneToMany(
                 mappedBy = "sponsor",
-                cascade = [CascadeType.REMOVE],
                 fetch = FetchType.LAZY
         )
         var assistancePlans: MutableSet<AssistancePlan>? = null

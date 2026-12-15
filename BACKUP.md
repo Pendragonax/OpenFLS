@@ -10,5 +10,7 @@ For existing customer installations, follow
 OpenFLS shows a read-only status view of the backup service under
 `Einstellungen` (Protokolle / Datensicherung, admin role only).
 
-The existing manual production restore remains a privileged administrative
-procedure until the separate restore-test and restore workflow is introduced.
+The `restore-verify` service automatically checks that backups can be restored.
+The production restore (`scripts/database_restore.sh`) remains a privileged
+administrative procedure; it first creates a verified safety backup of the
+current state.

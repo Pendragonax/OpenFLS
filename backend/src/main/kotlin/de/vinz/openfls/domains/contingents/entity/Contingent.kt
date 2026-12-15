@@ -19,7 +19,7 @@ class Contingent(
     var end: LocalDate? = null,
 
     @field:NotNull(message = "Weekly service hours are required.")
-    var weeklyServiceHours: Double = 0.0,
+    var weeklyMinutes: Int = 0,
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "employee_id")

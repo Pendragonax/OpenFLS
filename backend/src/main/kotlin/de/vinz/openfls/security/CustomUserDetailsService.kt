@@ -44,7 +44,6 @@ class CustomUserDetailsService(
                         lastname = "Administrator",
                         phonenumber = "",
                         email = "",
-                        inactive = false,
                         description = "",
                         access = null,
                         permissions = mutableSetOf(),

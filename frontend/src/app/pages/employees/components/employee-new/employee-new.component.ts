@@ -51,8 +51,7 @@ export class EmployeeNewComponent extends NewPageComponent<EmployeeDto> implemen
     email: new UntypedFormControl('', Validators.compose([
       Validators.pattern("^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,4}$")
     ])),
-    description: new UntypedFormControl(''),
-    inactive: new UntypedFormControl('')
+    description: new UntypedFormControl('')
   });
   permissionForm = new UntypedFormGroup({
   })
@@ -71,7 +70,6 @@ export class EmployeeNewComponent extends NewPageComponent<EmployeeDto> implemen
 
   get descriptionControl() { return this.personalInfoForm.controls['description']; }
 
-  get inactiveControl() { return this.personalInfoForm.controls['inactive']; }
 
   constructor(
     private employeeService: EmployeeService,
@@ -125,7 +123,6 @@ export class EmployeeNewComponent extends NewPageComponent<EmployeeDto> implemen
     this.phoneControl.valueChanges.subscribe(value => this.value.phonenumber = value);
     this.emailControl.valueChanges.subscribe(value => this.value.email = value);
     this.descriptionControl.valueChanges.subscribe(value => this.value.description = value);
-    this.inactiveControl.valueChanges.subscribe(value => this.value.inactive = value);
   }
 
   private getPermissionDtos(): PermissionDto[] {

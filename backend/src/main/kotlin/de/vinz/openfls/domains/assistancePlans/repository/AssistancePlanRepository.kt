@@ -50,4 +50,16 @@ interface AssistancePlanRepository : CrudRepository<AssistancePlan, Long> {
     fun findByInstitutionIdAndSponsorIdAndYear(@Param("institutionId") institutionId: Long,
                                                @Param("sponsorId") sponsorId: Long,
                                                @Param("year") year: Int): List<AssistancePlan>
+
+    @Query("SELECT count(u) FROM AssistancePlan u WHERE u.client.id = :clientId")
+    fun countByClientId(@Param("clientId") clientId: Long): Long
+
+    @Query("SELECT count(u) FROM AssistancePlan u WHERE u.sponsor.id = :sponsorId")
+    fun countBySponsorId(@Param("sponsorId") sponsorId: Long): Long
+
+    @Query("SELECT count(u) FROM AssistancePlan u WHERE u.institution.id = :institutionId")
+    fun countByInstitutionId(@Param("institutionId") institutionId: Long): Long
+
+    @Query("SELECT count(h) FROM AssistancePlanHour h WHERE h.hourType.id = :hourTypeId")
+    fun countHoursByHourTypeId(@Param("hourTypeId") hourTypeId: Long): Long
 }

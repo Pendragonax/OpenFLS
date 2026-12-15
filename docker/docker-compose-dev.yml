@@ -1,6 +1,14 @@
+# Begrenzt die Container-Logs (stdout/stderr) je Dienst; ohne Limit waechst json-file unbegrenzt.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     container_name: open_fls_db
+    logging: *default-logging
     image: mysql:8.4.11@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
     restart: always
     env_file: docker-compose.env
@@ -18,6 +26,7 @@ services:
 
   backup:
     container_name: open_fls_backup
+    logging: *default-logging
     image: mysql:8.4.11@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
     restart: always
     user: "${UID:-1000}:${GID:-1000}"
@@ -45,15 +54,50 @@ services:
       retries: 2
       start_period: 10m
 
+  # Automatischer, isolierter Restore-Test: importiert die neueste Sicherung in
+  # eine eigene wegwerfbare mysqld-Instanz (tmpfs). Kein Zugriff auf die DB, keine Secrets,
+  # Backups nur lesend; nur der Statusordner ist beschreibbar.
+  restore-verify:
+    container_name: open_fls_restore_verify
+    logging: *default-logging
+    image: mysql:8.4.11@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
+    restart: always
+    user: "${UID:-1000}:${GID:-1000}"
+    # Eigenes Standardnetz, NICHT open-fls-network: kein Zugriff auf die Produktiv-DB.
+    # Ausgehend nur für den optionalen Ping (RESTORE_TEST_PING_URL).
+    # docker-compose.env enthält nur Pfade zu Secrets (nicht eingebunden) und Betriebswerte.
+    env_file: docker-compose.env
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    volumes:
+      - ./backup:/backup:ro
+      - ./backup/status:/backup/status
+      - type: bind
+        source: ../scripts
+        target: /opt/openfls-scripts
+        read_only: true
+    command: ["bash", "/opt/openfls-scripts/database_restore_verify_service.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash /opt/openfls-scripts/database_restore_verify_healthcheck.sh"]
+      interval: 5m
+      timeout: 10s
+      retries: 2
+      start_period: 30m
+
   adminer:
     container_name: open_fls_adminer
+    logging: *default-logging
     image: adminer:4.8.1
     restart: always
     networks:
       - open-fls-network
 
+  # Angular-Frontend und nginx nur mit --profile angular; für frontend-v2 reichen
+  # die Datenbank (und Backup/Adminer), Vite läuft lokal per npm run dev.
   frontend:
+    profiles: ["angular"]
     container_name: open_fls_frontend
+    logging: *default-logging
     build:
       context: ../frontend
       dockerfile: Dockerfile
@@ -69,13 +113,14 @@ services:
       - open-fls-network
 
   proxy:
+    profiles: ["angular"]
     container_name: open_fls_proxy
+    logging: *default-logging
     image: nginx:1.28.1
     env_file: docker-compose.env
     restart: always
     volumes:
       - ../proxy/nginx-dev.conf:/etc/nginx/nginx.conf
-      - ./logs:/var/log/nginx/
     depends_on:
       - db
       - frontend

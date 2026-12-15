@@ -9,6 +9,5 @@ data class ChangePasswordRequest(
     val oldPassword: String = "",
 
     @field:NotEmpty
-    @field:Size(min = 6)
     val newPassword: String = ""
 )

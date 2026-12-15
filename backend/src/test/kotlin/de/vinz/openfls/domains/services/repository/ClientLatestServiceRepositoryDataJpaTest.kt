@@ -166,6 +166,83 @@ class ClientLatestServiceRepositoryDataJpaTest {
         assertThat(result).hasSize(2)
     }
 
+    @Test
+    fun findMinutesByClientIdAndStartBetween_respectsRangeAndVisibility() {
+        saveService(1, "Zu früh", requestingEmployee, readableInstitution, readablePlan)
+        saveService(10, "Im Zeitraum", requestingEmployee, readableInstitution, readablePlan)
+        saveService(11, "Fremd, nicht lesbar", foreignEmployee, foreignInstitution, foreignPlan)
+        saveService(15, "Ende ist exklusiv", requestingEmployee, readableInstitution, readablePlan)
+
+        val result = serviceRepository.findMinutesByClientIdAndStartBetween(
+            clientId = client.id,
+            employeeId = requestingEmployee.id!!,
+            readableInstitutionIds = listOf(readableInstitution.id!!),
+            isAdmin = false,
+            from = LocalDateTime.of(2026, 2, 5, 0, 0),
+            until = LocalDateTime.of(2026, 2, 15, 0, 0)
+        )
+
+        assertThat(result.map { it.start.dayOfMonth }).containsExactly(10)
+        assertThat(result.single().minutes).isEqualTo(60)
+    }
+
+    @Test
+    fun findLatestByInstitutionId_returnsOnlyThisInstitutionWithoutContent() {
+        saveService(1, "Alt", requestingEmployee, readableInstitution, readablePlan)
+        saveService(2, "Neu", foreignEmployee, readableInstitution, readablePlan)
+        saveService(3, "Anderer Bereich", foreignEmployee, foreignInstitution, foreignPlan)
+
+        val result = serviceRepository.findLatestByInstitutionId(readableInstitution.id!!, PageRequest.of(0, 5))
+
+        assertThat(result.map { it.title }).containsExactly("Neu", "Alt")
+        assertThat(result.first().clientLastname).isEqualTo("Mustermann")
+        assertThat(result.first().employeeFirstname).isEqualTo("Ben")
+    }
+
+    @Test
+    fun findLastStartsPerClientAndEmployee_takeTheNewestStart() {
+        saveService(1, "Alt", requestingEmployee, readableInstitution, readablePlan)
+        saveService(9, "Neu", foreignEmployee, readableInstitution, readablePlan)
+        saveService(12, "Anderer Bereich", requestingEmployee, foreignInstitution, foreignPlan)
+
+        val perClient = serviceRepository.findLastStartsPerClientByClientInstitutionId(readableInstitution.id!!)
+        val perEmployee = serviceRepository.findLastStartsPerEmployeeByInstitutionId(readableInstitution.id!!)
+
+        assertThat(perClient.single().lastStart.dayOfMonth).isEqualTo(12)
+        assertThat(perEmployee.associate { it.employeeId to it.lastStart.dayOfMonth })
+            .containsEntry(requestingEmployee.id!!, 1)
+            .containsEntry(foreignEmployee.id!!, 9)
+    }
+
+    @Test
+    fun findMinutesByInstitutionIdAndStartBetween_respectsInstitutionAndRange() {
+        saveService(1, "Zu früh", requestingEmployee, readableInstitution, readablePlan)
+        saveService(10, "Im Zeitraum", requestingEmployee, readableInstitution, readablePlan)
+        saveService(11, "Anderer Bereich", foreignEmployee, foreignInstitution, foreignPlan)
+
+        val result = serviceRepository.findMinutesByInstitutionIdAndStartBetween(
+            institutionId = readableInstitution.id!!,
+            from = LocalDateTime.of(2026, 2, 5, 0, 0),
+            until = LocalDateTime.of(2026, 2, 15, 0, 0)
+        )
+
+        assertThat(result.map { it.start.dayOfMonth }).containsExactly(10)
+    }
+
+    @Test
+    fun countOutsideAssistancePlanPeriodByInstitutionId_countsOnlyEntriesOutsideThePlan() {
+        saveService(1, "Im Plan", requestingEmployee, readableInstitution, readablePlan)
+        serviceRepository.save(
+            Service(
+                start = LocalDateTime.of(2027, 2, 1, 9, 0), end = LocalDateTime.of(2027, 2, 1, 10, 0), minutes = 60,
+                title = "Nach dem Plan", content = "Inhalt", client = client, employee = requestingEmployee,
+                institution = readableInstitution, hourType = hourType, assistancePlan = readablePlan
+            )
+        )
+
+        assertThat(serviceRepository.countOutsideAssistancePlanPeriodByInstitutionId(readableInstitution.id!!)).isEqualTo(1)
+    }
+
     private fun saveService(
         day: Int,
         title: String,

@@ -11,13 +11,12 @@ data class EmployeeDetailResponse(
     val email: String = "",
     val description: String = "",
     val archived: Boolean = false,
-    val inactive: Boolean = false,
     val access: EmployeeAccessResponse? = null,
     val permissions: List<PermissionResponse> = listOf(),
     val unprofessionals: List<UnprofessionalResponse> = listOf()
 ) {
     companion object {
-        fun from(employee: Employee): EmployeeDetailResponse {
+        fun from(employee: Employee, showUsername: Boolean): EmployeeDetailResponse {
             return EmployeeDetailResponse(
                 id = employee.id ?: 0,
                 firstName = employee.firstname,
@@ -26,8 +25,7 @@ data class EmployeeDetailResponse(
                 email = employee.email,
                 description = employee.description,
                 archived = employee.archived,
-                inactive = employee.inactive,
-                access = employee.access?.let { EmployeeAccessResponse.from(it) },
+                access = employee.access?.let { EmployeeAccessResponse.from(it, showUsername) },
                 permissions = employee.permissions.orEmpty().map { PermissionResponse.from(it) },
                 unprofessionals = employee.unprofessionals.orEmpty().map { UnprofessionalResponse.from(it) }
             )

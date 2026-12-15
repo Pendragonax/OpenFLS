@@ -1,5 +1,7 @@
 package de.vinz.openfls.domains.contingents
 
+import de.vinz.openfls.domains.contingents.dto.ContingentCsvMetric
+import de.vinz.openfls.domains.contingents.dto.EmployeeContingentEvaluationResult
 import de.vinz.openfls.domains.contingents.service.ContingentCalendarService
 import de.vinz.openfls.domains.contingents.service.ContingentEvaluationService
 import de.vinz.openfls.domains.employees.service.EmployeeService
@@ -10,7 +12,10 @@ import jakarta.validation.Valid
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.format.annotation.DateTimeFormat
+import org.springframework.http.ContentDisposition
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -40,6 +45,9 @@ class ContingentEvaluationController(
         // performance
         val startMs = System.currentTimeMillis()
 
+        if (!accessService.isLeader(institutionId))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("No permission to get the contingent evaluation of this institution")
+
         return try {
             val contingentEvaluation = contingentEvaluationService.generateContingentEvaluationFor(
                 year,
@@ -55,6 +63,67 @@ class ContingentEvaluationController(
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
         } finally {
             performanceLoggingService.logPerformance("getByInstitutionId", startMs, logger)
+        }
+    }
+
+    @GetMapping("institution/{institutionId}/employee/{employeeId}/{year}")
+    fun getByInstitutionAndEmployee(
+        @PathVariable institutionId: Long,
+        @PathVariable employeeId: Long,
+        @PathVariable year: Int
+    ): Any {
+        val startMs = System.currentTimeMillis()
+
+        // Admin und Leitung des Bereichs sehen jede Person, alle anderen nur sich selbst.
+        if (accessService.getId() != employeeId && !accessService.isLeader(institutionId))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("No permission to get the contingent evaluation of this employee")
+
+        return try {
+            when (val result = contingentEvaluationService.getEmployeeEvaluationByInstitutionIdAndEmployeeIdAndYear(
+                institutionId,
+                employeeId,
+                year,
+                includeArchivedEmployees = accessService.isAdmin()
+            )) {
+                is EmployeeContingentEvaluationResult.Success -> ResponseEntity.ok(result.response)
+                EmployeeContingentEvaluationResult.NotFound -> ResponseEntity.status(HttpStatus.NOT_FOUND).body("contingent not found")
+            }
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getByInstitutionAndEmployee", startMs, logger)
+        }
+    }
+
+    @GetMapping("institution/{institutionId}/{year}/csv")
+    fun getCsvByInstitution(
+        @PathVariable institutionId: Long,
+        @PathVariable year: Int,
+        @RequestParam metric: ContingentCsvMetric,
+        @RequestParam(defaultValue = "false") includeArchivedEmployees: Boolean
+    ): Any {
+        val startMs = System.currentTimeMillis()
+
+        if (!accessService.isLeader(institutionId))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("No permission to get the contingent evaluation of this institution")
+
+        return try {
+            val file = contingentEvaluationService.getCsvByInstitutionIdAndYear(
+                institutionId,
+                year,
+                metric,
+                includeArchivedEmployees = accessService.isAdmin() && includeArchivedEmployees
+            )
+            ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName).build().toString())
+                .contentType(MediaType("text", "csv", Charsets.UTF_8))
+                .body(CSV_BOM + file.csv)
+        } catch (ex: IllegalAccessException) {
+            ExceptionResponseService.getPermissionDeniedResponseEntity()
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getCsvByInstitution", startMs, logger)
         }
     }
 
@@ -82,3 +151,6 @@ class ContingentEvaluationController(
         }
     }
 }
+
+/** Byte-Order-Mark, damit Excel die Umlaute der CSV-Datei richtig liest. */
+private const val CSV_BOM = "\uFEFF"

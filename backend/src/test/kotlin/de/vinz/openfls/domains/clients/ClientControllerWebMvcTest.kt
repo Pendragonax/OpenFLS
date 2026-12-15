@@ -127,7 +127,7 @@ class ClientControllerWebMvcTest {
     fun delete_nonAdmin_returnsForbidden() {
         given(accessService.isAdmin()).willReturn(false)
 
-        val result = mockMvc.delete("/clients/3").andReturn()
+        val result = mockMvc.delete("/api/clients/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(403)
         verify(clientDeletionService, never()).delete(any())
@@ -138,7 +138,7 @@ class ClientControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(true)
         given(clientDeletionService.delete(3L)).willReturn(ClientDeleteResult.Archived)
 
-        assertThat(mockMvc.delete("/clients/3").andReturn().response.status).isEqualTo(409)
+        assertThat(mockMvc.delete("/api/clients/3").andReturn().response.status).isEqualTo(409)
     }
 
     @Test
@@ -146,7 +146,7 @@ class ClientControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(true)
         given(clientDeletionService.delete(3L)).willReturn(ClientDeleteResult.NotFound)
 
-        assertThat(mockMvc.delete("/clients/3").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.delete("/api/clients/3").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -154,7 +154,7 @@ class ClientControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(true)
         given(clientDeletionService.delete(3L)).willReturn(ClientDeleteResult.Success(detail(3L)))
 
-        val result = mockMvc.delete("/clients/3").andReturn()
+        val result = mockMvc.delete("/api/clients/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":3")
@@ -166,7 +166,7 @@ class ClientControllerWebMvcTest {
         given(accessService.getLeadingInstitutionIds()).willReturn(emptyList())
         given(clientService.getById(7L, true, emptyList())).willReturn(detail(7L, archived = true))
 
-        val result = mockMvc.get("/clients/7").andReturn()
+        val result = mockMvc.get("/api/clients/7").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":7")
@@ -179,7 +179,7 @@ class ClientControllerWebMvcTest {
         given(accessService.getLeadingInstitutionIds()).willReturn(emptyList())
         given(clientService.getById(7L, false, emptyList())).willReturn(null)
 
-        assertThat(mockMvc.get("/clients/7").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/clients/7").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -198,7 +198,7 @@ class ClientControllerWebMvcTest {
             )
         )
 
-        val result = mockMvc.get("/clients/for-service-editing/3").andReturn()
+        val result = mockMvc.get("/api/clients/for-service-editing/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"id\":3")
@@ -210,22 +210,22 @@ class ClientControllerWebMvcTest {
     fun getForServiceEditingById_unknownOrHiddenClient_returnsNotFound() {
         given(clientForServiceEditingService.getForServiceEditingById(3L)).willReturn(null)
 
-        assertThat(mockMvc.get("/clients/for-service-editing/3").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/clients/for-service-editing/3").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
     fun getForServiceEditingById_serviceThrows_returnsBadRequest() {
         doThrow(IllegalArgumentException("boom")).`when`(clientForServiceEditingService).getForServiceEditingById(3L)
 
-        assertThat(mockMvc.get("/clients/for-service-editing/3").andReturn().response.status).isEqualTo(400)
+        assertThat(mockMvc.get("/api/clients/for-service-editing/3").andReturn().response.status).isEqualTo(400)
     }
 
-    private fun postCreate() = mockMvc.post("/clients") {
+    private fun postCreate() = mockMvc.post("/api/clients") {
         contentType = MediaType.APPLICATION_JSON
         content = """{"firstName":"Max","lastName":"Mustermann","institutionId":5,"categoryTemplateId":2}"""
     }.andReturn()
 
-    private fun putUpdate(pathId: Long, bodyId: Long) = mockMvc.put("/clients/$pathId") {
+    private fun putUpdate(pathId: Long, bodyId: Long) = mockMvc.put("/api/clients/$pathId") {
         contentType = MediaType.APPLICATION_JSON
         content = """{"id":$bodyId,"firstName":"Max","lastName":"Mustermann","institutionId":5,"categoryTemplateId":2}"""
     }.andReturn()

@@ -4,7 +4,13 @@ import de.vinz.openfls.domains.assistancePlans.entity.AssistancePlanHourMode
 import de.vinz.openfls.domains.assistancePlans.projection.AssistancePlanPreviewProjection
 import de.vinz.openfls.domains.assistancePlans.projection.AssistancePlanExistingProjection
 import de.vinz.openfls.domains.assistancePlans.projection.AssistancePlanWeeklyMinutesProjection
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanEndWarning
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanHoursStatus
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPhase
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewListResult
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewResponse
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanSettingsResponse
+import de.vinz.openfls.domains.assistancePlans.service.AssistancePlanSettingsService
 import de.vinz.openfls.domains.assistancePlans.repository.AssistancePlanPreviewRepository
 import de.vinz.openfls.domains.clients.entity.Client
 import de.vinz.openfls.domains.clients.service.ClientService
@@ -47,12 +53,19 @@ class AssistancePlanPreviewServiceTest {
     @Mock
     lateinit var accessService: AccessService
 
+    @Mock
+    lateinit var settingsService: AssistancePlanSettingsService
+
     private val clock = Clock.fixed(Instant.parse("2026-07-01T12:00:00Z"), ZoneOffset.UTC)
     private lateinit var previewService: AssistancePlanPreviewService
 
     @BeforeEach
     fun setUp() {
-        previewService = AssistancePlanPreviewService(assistancePlanRepository, serviceService, clientService, accessService, clock)
+        org.mockito.Mockito.lenient().`when`(settingsService.get())
+            .thenReturn(AssistancePlanSettingsResponse(30, 7, 14, 28, 12, 180))
+        previewService = AssistancePlanPreviewService(
+            assistancePlanRepository, serviceService, clientService, accessService, settingsService, clock
+        )
     }
 
     @Test
@@ -87,6 +100,10 @@ class AssistancePlanPreviewServiceTest {
         assertThat(result.first().id).isEqualTo(5L)
         assertThat(result.first().isFavorite).isTrue()
         assertThat(result.first().hasIllegalHours).isTrue()
+        assertThat(result.first().phase).isEqualTo(AssistancePlanPhase.ACTIVE)
+        assertThat(result.first().daysUntilStart).isNull()
+        assertThat(result.first().daysUntilEnd).isEqualTo(30L)
+        assertThat(result.first().endWarning).isEqualTo(AssistancePlanEndWarning.WARNING)
         assertThat(result.first().hourMode).isEqualTo(AssistancePlanHourMode.EXACT)
         assertThat(result.first().approvedHoursFrom).isEqualTo(2.0)
         assertThat(result.first().approvedHoursTo).isEqualTo(2.0)
@@ -513,6 +530,116 @@ class AssistancePlanPreviewServiceTest {
         val days = ChronoUnit.DAYS.between(overlapStart, overlapEnd) + 1
         val hours = (days * (approvedWeeklyMinutes / 7.0)) / 60.0
         return TimeDoubleService.convertDoubleToTimeDouble(hours)
+    }
+
+    @Test
+    fun getPreviews_derivesPhaseDaysAndEndWarningFromSettings() {
+        val now = LocalDate.now(clock)
+        val yearStart = LocalDate.of(now.year, 1, 1)
+
+        fun preview(start: LocalDate, end: LocalDate) = singlePreview(start, end, executedMinutes = 0)
+
+        val far = preview(yearStart, now.plusDays(31))
+        assertThat(far.endWarning).isEqualTo(AssistancePlanEndWarning.NONE)
+        assertThat(far.daysUntilEnd).isEqualTo(31L)
+
+        val warning = preview(yearStart, now.plusDays(8))
+        assertThat(warning.endWarning).isEqualTo(AssistancePlanEndWarning.WARNING)
+
+        val critical = preview(yearStart, now.plusDays(7))
+        assertThat(critical.endWarning).isEqualTo(AssistancePlanEndWarning.CRITICAL)
+
+        val today = preview(yearStart, now)
+        assertThat(today.daysUntilEnd).isEqualTo(0L)
+        assertThat(today.endWarning).isEqualTo(AssistancePlanEndWarning.CRITICAL)
+
+        val upcoming = preview(now.plusDays(5), now.plusDays(100))
+        assertThat(upcoming.phase).isEqualTo(AssistancePlanPhase.UPCOMING)
+        assertThat(upcoming.isActive).isFalse()
+        assertThat(upcoming.daysUntilStart).isEqualTo(5L)
+        assertThat(upcoming.daysUntilEnd).isNull()
+        assertThat(upcoming.endWarning).isEqualTo(AssistancePlanEndWarning.NONE)
+
+        val ended = preview(yearStart, now.minusDays(1))
+        assertThat(ended.phase).isEqualTo(AssistancePlanPhase.ENDED)
+        assertThat(ended.daysUntilStart).isNull()
+        assertThat(ended.daysUntilEnd).isNull()
+        assertThat(ended.endWarning).isEqualTo(AssistancePlanEndWarning.NONE)
+    }
+
+    @Test
+    fun getPreviews_hoursStatusOfExactPlanUses95And90PercentThresholds() {
+        val now = LocalDate.now(clock)
+        val yearStart = LocalDate.of(now.year, 1, 1)
+        val approvedMinutes = TimeDoubleService.convertTimeDoubleToDouble(
+            expectedApprovedHoursThisYear(120.0, yearStart, now.plusDays(30), yearStart, now)
+        ) * 60
+
+        fun status(percent: Double) = singlePreview(
+            yearStart, now.plusDays(30), executedMinutes = Math.round(approvedMinutes * percent / 100).toInt()
+        ).hoursStatusThisAssistancePlan
+
+        assertThat(status(100.0)).isEqualTo(AssistancePlanHoursStatus.OK)
+        assertThat(status(96.0)).isEqualTo(AssistancePlanHoursStatus.OK)
+        assertThat(status(92.0)).isEqualTo(AssistancePlanHoursStatus.WARNING)
+        assertThat(status(80.0)).isEqualTo(AssistancePlanHoursStatus.OFF)
+        assertThat(singlePreview(yearStart, now.plusDays(30), executedMinutes = 0, weeklyMinutes = 0).hoursStatusThisYear)
+            .isEqualTo(AssistancePlanHoursStatus.NONE)
+    }
+
+    @Test
+    fun getPreviews_hoursStatusOfCorridorPlanIsOkOnlyInsideCorridor() {
+        val now = LocalDate.now(clock)
+        val yearStart = LocalDate.of(now.year, 1, 1)
+        val from = TimeDoubleService.convertTimeDoubleToDouble(
+            expectedApprovedHoursThisYear(120.0, yearStart, now.plusDays(30), yearStart, now)
+        ) * 60
+        val till = TimeDoubleService.convertTimeDoubleToDouble(
+            expectedApprovedHoursThisYear(300.0, yearStart, now.plusDays(30), yearStart, now)
+        ) * 60
+
+        fun status(executed: Double) = singlePreview(
+            yearStart, now.plusDays(30), executedMinutes = Math.round(executed).toInt(),
+            hourMode = AssistancePlanHourMode.CORRIDOR, corridorFrom = 120, corridorTill = 300
+        ).hoursStatusThisAssistancePlan
+
+        assertThat(status((from + till) / 2)).isEqualTo(AssistancePlanHoursStatus.OK)
+        assertThat(status(from * 0.5)).isEqualTo(AssistancePlanHoursStatus.OFF)
+        assertThat(status(till * 1.5)).isEqualTo(AssistancePlanHoursStatus.OFF)
+    }
+
+    private fun singlePreview(
+        start: LocalDate,
+        end: LocalDate,
+        executedMinutes: Int,
+        weeklyMinutes: Int = 120,
+        hourMode: AssistancePlanHourMode = AssistancePlanHourMode.EXACT,
+        corridorFrom: Int? = null,
+        corridorTill: Int? = null
+    ): AssistancePlanPreviewResponse {
+        val now = LocalDate.now(clock)
+        val yearStart = LocalDate.of(now.year, 1, 1)
+        val repository = org.mockito.Mockito.mock(AssistancePlanPreviewRepository::class.java)
+        val services = org.mockito.Mockito.mock(ServiceService::class.java)
+        val projection = previewProjection(
+            5L, start, end, false,
+            hourMode = hourMode,
+            hourCorridorWeeklyMinutesFrom = corridorFrom,
+            hourCorridorWeeklyMinutesTill = corridorTill
+        )
+        whenever(repository.findPreviewProjectionsByClientId(10L)).thenReturn(listOf(projection))
+        whenever(repository.findFavoriteAssistancePlanIdsByEmployeeId(20L)).thenReturn(emptyList())
+        whenever(repository.findWeeklyMinutesFromAssistancePlanHoursByAssistancePlanIds(listOf(5L)))
+            .thenReturn(if (weeklyMinutes > 0) listOf(weeklyMinutesProjection(5L, weeklyMinutes)) else emptyList())
+        whenever(repository.findWeeklyMinutesFromGoalHoursByAssistancePlanIds(listOf(5L))).thenReturn(emptyList())
+        val executed = if (executedMinutes > 0) listOf(serviceMinutesProjection(5L, executedMinutes)) else emptyList()
+        whenever(services.getMinutesInPlanPeriodByAssistancePlanIdsUntil(listOf(5L), now)).thenReturn(executed)
+        whenever(services.getMinutesInPlanPeriodByAssistancePlanIdsAndStartAndEnd(listOf(5L), yearStart, now))
+            .thenReturn(executed)
+
+        return AssistancePlanPreviewService(repository, services, clientService, accessService, settingsService, clock)
+            .getPreviewsByClientIdAndEmployeeId(10L, 20L, includeArchived = false)
+            .single()
     }
 
     private fun previewProjection(

@@ -1,7 +1,11 @@
 package de.vinz.openfls.domains.assistancePlans.service
 
 import de.vinz.openfls.domains.assistancePlans.entity.AssistancePlanHourMode
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanEndWarning
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanExistingResponse
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanHoursStatus
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPhase
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanSettingsResponse
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewListResult
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPeriodDto
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewResponse
@@ -24,6 +28,7 @@ class AssistancePlanPreviewService(
     private val serviceService: ServiceService,
     private val clientService: ClientService,
     private val accessService: AccessService,
+    private val settingsService: AssistancePlanSettingsService,
     private val clock: Clock
 ) {
 
@@ -148,6 +153,7 @@ class AssistancePlanPreviewService(
 
         return PreviewContext(
             now = now,
+            settings = settingsService.get(),
             yearStart = yearStart,
             periodEnd = now,
             weeklyApprovedMinutesByAssistancePlanId = getWeeklyApprovedMinutesByAssistancePlanId(
@@ -267,6 +273,10 @@ class AssistancePlanPreviewService(
             start = projection.start,
             end = projection.end,
             isActive = isActiveOn(projection, context.now),
+            phase = phaseOn(projection, context.now),
+            daysUntilStart = daysUntilStart(projection, context.now),
+            daysUntilEnd = daysUntilEnd(projection, context.now),
+            endWarning = endWarning(projection, context),
             isFavorite = favoriteAssistancePlanIds.contains(projection.id),
             hasIllegalHours = hasIllegalHours(projection, context),
             hourMode = projection.hourMode,
@@ -282,8 +292,67 @@ class AssistancePlanPreviewService(
             approvedHoursThisAssistancePlanTill = approvedHoursThisAssistancePlanTill,
             approvedHoursThisAssistancePlan = approvedHoursThisAssistancePlan,
             executedHoursThisAssistancePlan = executedHoursThisAssistancePlan,
-            approvedHoursLeftThisAssistancePlan = approvedHoursLeftThisAssistancePlan
+            approvedHoursLeftThisAssistancePlan = approvedHoursLeftThisAssistancePlan,
+            hoursStatusThisYear = hoursStatus(
+                projection.hourMode, approvedHoursThisYear, approvedHoursThisYearFrom,
+                approvedHoursThisYearTill, executedHoursThisYear
+            ),
+            hoursStatusThisAssistancePlan = hoursStatus(
+                projection.hourMode, approvedHoursThisAssistancePlan, approvedHoursThisAssistancePlanFrom,
+                approvedHoursThisAssistancePlanTill, executedHoursThisAssistancePlan
+            )
         )
+    }
+
+    private fun phaseOn(projection: AssistancePlanPreviewProjection, date: LocalDate): AssistancePlanPhase = when {
+        projection.start > date -> AssistancePlanPhase.UPCOMING
+        projection.end < date -> AssistancePlanPhase.ENDED
+        else -> AssistancePlanPhase.ACTIVE
+    }
+
+    private fun daysUntilStart(projection: AssistancePlanPreviewProjection, date: LocalDate): Long? =
+        if (projection.start > date) ChronoUnit.DAYS.between(date, projection.start) else null
+
+    private fun daysUntilEnd(projection: AssistancePlanPreviewProjection, date: LocalDate): Long? =
+        if (isActiveOn(projection, date)) ChronoUnit.DAYS.between(date, projection.end) else null
+
+    private fun endWarning(projection: AssistancePlanPreviewProjection, context: PreviewContext): AssistancePlanEndWarning {
+        val days = daysUntilEnd(projection, context.now) ?: return AssistancePlanEndWarning.NONE
+        return when {
+            days <= context.settings.endCriticalDays -> AssistancePlanEndWarning.CRITICAL
+            days <= context.settings.endWarningDays -> AssistancePlanEndWarning.WARNING
+            else -> AssistancePlanEndWarning.NONE
+        }
+    }
+
+    /** Alle Werte als Zeit-Double (1,30 = 1 h 30 min); verglichen wird in Stunden. */
+    private fun hoursStatus(
+        hourMode: AssistancePlanHourMode,
+        approved: Double,
+        approvedFrom: Double,
+        approvedTill: Double,
+        executed: Double
+    ): AssistancePlanHoursStatus {
+        val executedHours = TimeDoubleService.convertTimeDoubleToDouble(executed)
+        if (hourMode == AssistancePlanHourMode.CORRIDOR) {
+            val from = TimeDoubleService.convertTimeDoubleToDouble(approvedFrom)
+            val till = TimeDoubleService.convertTimeDoubleToDouble(approvedTill)
+            return when {
+                from <= 0 || till <= 0 -> AssistancePlanHoursStatus.NONE
+                executedHours in from..till -> AssistancePlanHoursStatus.OK
+                else -> AssistancePlanHoursStatus.OFF
+            }
+        }
+        val approvedHours = TimeDoubleService.convertTimeDoubleToDouble(approved)
+        if (approvedHours <= 0) {
+            return AssistancePlanHoursStatus.NONE
+        }
+        val percent = (executedHours * 100 / approvedHours).coerceIn(0.0, 100.0)
+        return when {
+            percent >= 95 -> AssistancePlanHoursStatus.OK
+            percent >= 90 -> AssistancePlanHoursStatus.WARNING
+            else -> AssistancePlanHoursStatus.OFF
+        }
     }
 
     private fun calculateApprovedHoursLeftThisYear(
@@ -374,6 +443,7 @@ class AssistancePlanPreviewService(
 
     private data class PreviewContext(
         val now: LocalDate,
+        val settings: AssistancePlanSettingsResponse,
         val yearStart: LocalDate,
         val periodEnd: LocalDate,
         val weeklyApprovedMinutesByAssistancePlanId: Map<Long, Double>,

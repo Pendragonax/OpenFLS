@@ -76,12 +76,12 @@ class ServiceControllerWebMvcTest {
         clientId = 1, institutionId = 2, assistancePlanId = 3, hourTypeId = 5, goals = emptySet(), categorys = emptySet()
     )
 
-    private fun postStatus(json: String = createJson): Int = mockMvc.post("/services") {
+    private fun postStatus(json: String = createJson): Int = mockMvc.post("/api/services") {
         contentType = MediaType.APPLICATION_JSON
         content = json
     }.andReturn().response.status
 
-    private fun putStatus(path: String = "/services/9", json: String = updateJson): Int = mockMvc.put(path) {
+    private fun putStatus(path: String = "/api/services/9", json: String = updateJson): Int = mockMvc.put(path) {
         contentType = MediaType.APPLICATION_JSON
         content = json
     }.andReturn().response.status
@@ -90,7 +90,7 @@ class ServiceControllerWebMvcTest {
     fun create_success_returnsOk() {
         given(serviceService.create(createRequest)).willReturn(ServiceCreateResult.Success(response()))
 
-        val result = mockMvc.post("/services") {
+        val result = mockMvc.post("/api/services") {
             contentType = MediaType.APPLICATION_JSON
             content = createJson
         }.andReturn()
@@ -127,7 +127,7 @@ class ServiceControllerWebMvcTest {
 
     @Test
     fun update_pathIdDiffersFromBodyId_returnsBadRequestWithoutCallingTheService() {
-        assertThat(putStatus(path = "/services/10")).isEqualTo(400)
+        assertThat(putStatus(path = "/api/services/10")).isEqualTo(400)
 
         verify(serviceService, never()).update(any(), any())
     }
@@ -156,7 +156,7 @@ class ServiceControllerWebMvcTest {
     fun delete_success_returnsOk() {
         given(serviceService.delete(9L)).willReturn(ServiceDeleteResult.Success(response()))
 
-        assertThat(mockMvc.delete("/services/9").andReturn().response.status).isEqualTo(200)
+        assertThat(mockMvc.delete("/api/services/9").andReturn().response.status).isEqualTo(200)
     }
 
     @Test
@@ -168,7 +168,7 @@ class ServiceControllerWebMvcTest {
         )
         expected.forEach { (result, status) ->
             given(serviceService.delete(9L)).willReturn(result)
-            assertThat(mockMvc.delete("/services/9").andReturn().response.status)
+            assertThat(mockMvc.delete("/api/services/9").andReturn().response.status)
                 .describedAs(result.toString()).isEqualTo(status)
         }
     }
@@ -176,20 +176,20 @@ class ServiceControllerWebMvcTest {
     @Test
     fun getById_resultsAreMappedToStatusCodes() {
         given(serviceService.getById(9L)).willReturn(ServiceGetResult.Success(response()))
-        assertThat(mockMvc.get("/services/9").andReturn().response.status).isEqualTo(200)
+        assertThat(mockMvc.get("/api/services/9").andReturn().response.status).isEqualTo(200)
 
         given(serviceService.getById(9L)).willReturn(ServiceGetResult.NotFound)
-        assertThat(mockMvc.get("/services/9").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/services/9").andReturn().response.status).isEqualTo(404)
 
         given(serviceService.getById(9L)).willReturn(ServiceGetResult.Forbidden)
-        assertThat(mockMvc.get("/services/9").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/services/9").andReturn().response.status).isEqualTo(403)
     }
 
     @Test
     fun getServicesByAssistancePlanId_withoutPermission_returnsForbiddenWithoutCallingTheService() {
         given(accessService.canModifyAssistancePlan(3L)).willReturn(false)
 
-        assertThat(mockMvc.get("/services/assistance_plan/3").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/services/assistance_plan/3").andReturn().response.status).isEqualTo(403)
         verify(serviceService, never()).getServicesByAssistancePlanId(any())
     }
 
@@ -198,7 +198,7 @@ class ServiceControllerWebMvcTest {
         given(accessService.canModifyAssistancePlan(3L)).willReturn(true)
         given(serviceService.getServicesByAssistancePlanId(3L)).willReturn(null)
 
-        assertThat(mockMvc.get("/services/assistance_plan/3").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/services/assistance_plan/3").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -206,7 +206,7 @@ class ServiceControllerWebMvcTest {
         given(accessService.canModifyAssistancePlan(3L)).willReturn(true)
         given(serviceService.getServicesByAssistancePlanId(3L)).willReturn(listOf(response()))
 
-        val result = mockMvc.get("/services/assistance_plan/3").andReturn()
+        val result = mockMvc.get("/api/services/assistance_plan/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"assistancePlanId\":3")
@@ -218,7 +218,7 @@ class ServiceControllerWebMvcTest {
         given(accessService.canReadEmployee(4L)).willReturn(false)
         given(accessService.getId()).willReturn(1L)
 
-        assertThat(mockMvc.get("/services/employee/4/outside_assistance_plan_period").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/services/employee/4/outside_assistance_plan_period").andReturn().response.status).isEqualTo(403)
         verify(serviceService, never()).getServicesOutsideAssistancePlanPeriodByEmployeeId(any())
     }
 
@@ -229,14 +229,14 @@ class ServiceControllerWebMvcTest {
         given(accessService.getId()).willReturn(4L)
         given(serviceService.getServicesOutsideAssistancePlanPeriodByEmployeeId(4L)).willReturn(emptyList())
 
-        assertThat(mockMvc.get("/services/employee/4/outside_assistance_plan_period").andReturn().response.status).isEqualTo(200)
+        assertThat(mockMvc.get("/api/services/employee/4/outside_assistance_plan_period").andReturn().response.status).isEqualTo(200)
     }
 
     @Test
     fun getServicesOutsideAssistancePlanPeriodByInstitutionId_withoutReadAccess_returnsForbidden() {
         given(accessService.canReadEntries(2L)).willReturn(false)
 
-        assertThat(mockMvc.get("/services/institution/2/outside_assistance_plan_period").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/services/institution/2/outside_assistance_plan_period").andReturn().response.status).isEqualTo(403)
     }
 
     @Test
@@ -246,7 +246,7 @@ class ServiceControllerWebMvcTest {
         given(accessService.isAdmin()).willReturn(false)
         given(accessService.canReadEmployee(4L)).willReturn(false)
 
-        val result = mockMvc.get("/services/institution/2/employee/4/client/1/2026-02-01/2026-02-28").andReturn()
+        val result = mockMvc.get("/api/services/institution/2/employee/4/client/1/2026-02-01/2026-02-28").andReturn()
 
         assertThat(result.response.status).isEqualTo(403)
     }
@@ -259,7 +259,7 @@ class ServiceControllerWebMvcTest {
             2L, 4L, 1L, LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28)
         )).willReturn(emptyList())
 
-        val result = mockMvc.get("/services/institution/2/employee/4/client/1/2026-02-01/2026-02-28").andReturn()
+        val result = mockMvc.get("/api/services/institution/2/employee/4/client/1/2026-02-01/2026-02-28").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
     }
@@ -269,7 +269,7 @@ class ServiceControllerWebMvcTest {
         given(serviceService.getServicesByEmployeeIdAndStartAndEnd(4L, LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28)))
             .willReturn(emptyList())
 
-        assertThat(mockMvc.get("/services/employee/4/2026-02-01/2026-02-28").andReturn().response.status).isEqualTo(200)
+        assertThat(mockMvc.get("/api/services/employee/4/2026-02-01/2026-02-28").andReturn().response.status).isEqualTo(200)
     }
 
     @Test
@@ -278,9 +278,9 @@ class ServiceControllerWebMvcTest {
         given(serviceService.countServicesByClientId(1L)).willReturn(5L)
         given(serviceService.countServicesByAssistancePlanId(3L)).willReturn(7L)
 
-        assertThat(mockMvc.get("/services/count/employee/4").andReturn().response.contentAsString).isEqualTo("3")
-        assertThat(mockMvc.get("/services/count/client/1").andReturn().response.contentAsString).isEqualTo("5")
-        assertThat(mockMvc.get("/services/count/assistance_plan/3").andReturn().response.contentAsString).isEqualTo("7")
+        assertThat(mockMvc.get("/api/services/count/employee/4").andReturn().response.contentAsString).isEqualTo("3")
+        assertThat(mockMvc.get("/api/services/count/client/1").andReturn().response.contentAsString).isEqualTo("5")
+        assertThat(mockMvc.get("/api/services/count/assistance_plan/3").andReturn().response.contentAsString).isEqualTo("7")
     }
 
     @Test
@@ -292,7 +292,7 @@ class ServiceControllerWebMvcTest {
             )
         )
 
-        val result = mockMvc.post("/services/client-and-date") {
+        val result = mockMvc.post("/api/services/client-and-date") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"clientId":4,"date":"2026-02-08"}"""
         }.andReturn()
@@ -307,7 +307,7 @@ class ServiceControllerWebMvcTest {
         given(serviceService.getClientServicesByDate(4L, LocalDate.of(2026, 2, 8)))
             .willThrow(IllegalStateException("boom"))
 
-        val result = mockMvc.post("/services/client-and-date") {
+        val result = mockMvc.post("/api/services/client-and-date") {
             contentType = MediaType.APPLICATION_JSON
             content = ClientServicesByDateRequest(4L, LocalDate.of(2026, 2, 8)).let { """{"clientId":4,"date":"2026-02-08"}""" }
         }.andReturn()

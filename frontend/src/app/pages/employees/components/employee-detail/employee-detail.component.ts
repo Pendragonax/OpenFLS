@@ -225,11 +225,6 @@ export class EmployeeDetailComponent extends DetailPageComponent<EmployeeDto> im
     });
   }
 
-  updateInactiveState(inactive: boolean) {
-    this.editValue.inactive = inactive;
-    this.update();
-  }
-
   resetPassword() {
     if (this.value.id == null || this.isSubmitting)
       return;

@@ -1,6 +1,7 @@
 import { Component, DestroyRef, inject } from '@angular/core'
 import {UserService} from "./shared/services/user.service";
-import {Router} from "@angular/router";
+import {NavigationEnd, Router} from "@angular/router";
+import {toV2Url} from "./shared/v2-link";
 import {EmployeeDto} from "./shared/dtos/employee-dto.model";
 import {interval, ReplaySubject} from "rxjs";
 import {TokenStorageService} from "./shared/services/token.storage.service";
@@ -25,6 +26,9 @@ export class AppComponent {
   employee: EmployeeDto | null = null;
   role: number = 0
 
+  /** Ziel des Links „Neue Oberfläche“: Gegenstück zur aktuellen Seite. */
+  v2Url = toV2Url('/');
+
   timeLeft$: ReplaySubject<string> = new ReplaySubject<string>();
 
   constructor(
@@ -34,6 +38,14 @@ export class AppComponent {
     private dialog: MatDialog) { }
 
   ngOnInit() {
+    this.router.events
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(event => {
+        if (event instanceof NavigationEnd) {
+          this.v2Url = toV2Url(event.urlAfterRedirects);
+        }
+      });
+
     this.userService.isAuthenticated$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

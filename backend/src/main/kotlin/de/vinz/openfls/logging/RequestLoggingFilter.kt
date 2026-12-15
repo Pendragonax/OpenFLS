@@ -16,15 +16,14 @@ import java.util.UUID
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class RequestLoggingFilter : OncePerRequestFilter() {
     // Der STOMP-/WebSocket-Handshake darf nicht durch diesen Filter laufen, sonst
-    // scheitert der Upgrade mit HTTP 400. requestURI enthaelt den Context-Path
-    // (z. B. "/api/ws"), deshalb wird er mit einbezogen.
+    // scheitert der Upgrade mit HTTP 400. Der Endpunkt liegt unter "/api/ws".
     override fun shouldNotFilter(request: HttpServletRequest): Boolean =
-        request.requestURI.startsWith("${request.contextPath}/ws")
+        request.requestURI.startsWith("/api/ws")
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, filterChain: FilterChain) {
-        val correlationId = request.getHeader("X-Correlation-ID")
-            ?.takeIf { it.matches(Regex("[a-zA-Z0-9._-]{8,80}")) }
-            ?: UUID.randomUUID().toString()
+        // Immer serverseitig erzeugt: eine vom Client vorgegebene Id liesse sich faelschen und
+        // wuerde unabhaengige Vorgaenge im Log zusammenfuehren.
+        val correlationId = UUID.randomUUID().toString()
         val startedAt = System.nanoTime()
         var requestFailed = false
         MDC.put(StructuredLog.MDC_CORRELATION_ID, correlationId)
@@ -39,17 +38,22 @@ class RequestLoggingFilter : OncePerRequestFilter() {
             throw ex
         } finally {
             val method = request.method
-            val path = request.requestURI
             val status = if (requestFailed) 500 else response.status
-            if (method !in SAFE_METHODS || status >= 400 || path.startsWith("/admin/logs")) {
-                StructuredLog.request(method, path, status, (System.nanoTime() - startedAt) / 1_000_000)
-                if (method !in SAFE_METHODS && status < 400) {
-                    StructuredLog.audit("http.state_change", "success", "http.path", path)
-                }
+            val durationMs = (System.nanoTime() - startedAt) / 1_000_000
+            // Fehler stehen im Betriebslog, erfolgreiche Schreibzugriffe einmalig im Audit-Log
+            // (nicht doppelt); erfolgreiche Lesezugriffe werden nicht protokolliert.
+            if (status >= 400) {
+                StructuredLog.request(method, request.requestURI, status, durationMs)
+            } else if (method !in SAFE_METHODS) {
+                StructuredLog.audit(
+                    "http.state_change", "success",
+                    extra = mapOf("http.status" to status, "duration_ms" to durationMs),
+                )
             }
             MDC.remove(StructuredLog.MDC_CORRELATION_ID)
             MDC.remove(StructuredLog.MDC_HTTP_METHOD)
             MDC.remove(StructuredLog.MDC_HTTP_PATH)
+            MDC.remove(StructuredLog.MDC_USER_ID)
         }
     }
 

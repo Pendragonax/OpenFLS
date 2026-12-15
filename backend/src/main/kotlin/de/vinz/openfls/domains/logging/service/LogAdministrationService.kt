@@ -2,6 +2,7 @@ package de.vinz.openfls.domains.logging.service
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.LoggerContext
+import de.vinz.openfls.domains.logging.dto.LogDeleteResponse
 import de.vinz.openfls.domains.logging.dto.LogEntryResponse
 import de.vinz.openfls.domains.logging.dto.LogLevelResponse
 import de.vinz.openfls.domains.logging.dto.LogPageResponse
@@ -16,6 +17,7 @@ import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -25,11 +27,12 @@ import java.util.PriorityQueue
 
 @Service
 class LogAdministrationService(
-    @param:Value("\${openfls.logging.directory:./logs}") private val logDirectory: String
+    @param:Value("\${openfls.logging.directory:./logs}") private val logDirectory: String,
+    /** Obergrenze der pro Abfrage gelesenen Logdaten; darueber hinaus werden aeltere Tage nicht mehr durchsucht. */
+    @param:Value("\${openfls.logging.max-scan-bytes:268435456}") private val maxScanBytes: Long = DEFAULT_MAX_SCAN_BYTES
 ) {
     private var startupRootLevel: Level = Level.INFO
     private var startupClassLevels: Map<String, Level?> = emptyMap()
-    private val entryStart = Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}[+-]\\d{4}) \\[(.*)] (TRACE|DEBUG|INFO|WARN|ERROR)\\s+(.+?) - (.*)$")
     private val zone = ZoneId.systemDefault()
 
     @PostConstruct
@@ -59,8 +62,20 @@ class LogAdministrationService(
         val offset = safePage.toLong() * safeSize
         val retained = PriorityQueue<LogEntryResponse>(compareBy { it.timestamp })
         var total = 0L
-        selectedDays(query).forEach { day ->
-            streamEntries(logPath().resolve("open-fls-backend.$day.log")) { entry ->
+        var scannedBytes = 0L
+        var limited = false
+        var oldestScanned: String? = null
+        // Neueste Tage zuerst; ist das Datenbudget aufgebraucht, werden aeltere Tage nicht mehr gelesen.
+        for (day in selectedDays(query)) {
+            val path = logPath().resolve("open-fls-backend.$day.log")
+            val size = if (Files.exists(path)) Files.size(path) else 0L
+            if (scannedBytes > 0 && scannedBytes + size > maxScanBytes) {
+                limited = true
+                break
+            }
+            scannedBytes += size
+            oldestScanned = day
+            streamEntries(path) { entry, _ ->
                 if (!matches(entry, query)) return@streamEntries
                 total++
                 retained.add(entry)
@@ -70,27 +85,47 @@ class LogAdministrationService(
         val content = retained.toList().sortedByDescending { it.timestamp }
             .drop(offset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(safeSize)
         val totalPages = if (total == 0L) 0 else ((total + safeSize - 1) / safeSize).toInt()
-        return LogPageResponse(content, safePage, safeSize, total, totalPages, (safePage + 1) < totalPages)
+        return LogPageResponse(
+            content, safePage, safeSize, total, totalPages, (safePage + 1) < totalPages,
+            limited, oldestScanned.takeIf { limited }
+        )
     }
 
-    fun deleteFrom(from: Instant?) {
-        if (from == null) {
-            val today = LocalDate.now(zone).toString()
-            availableDays().forEach { day ->
-                val file = logPath().resolve("open-fls-backend.$day.log")
-                if (day == today) Files.writeString(file, "") else Files.deleteIfExists(file)
-            }
-            return
-        }
+    /**
+     * Loescht technische Logs bis einschliesslich [from] (ohne [from]: alle). Die Datei des heutigen Tages
+     * wird nie angefasst, weil Logback darin schreibt: ein Neuschreiben wuerde parallel geschriebene
+     * Eintraege verlieren. Aeltere Tage werden als ganze Datei geloescht oder atomar neu geschrieben.
+     */
+    fun deleteFrom(from: Instant?): LogDeleteResponse {
+        val today = LocalDate.now(zone)
+        val cutoff = from?.atZone(zone)?.toLocalDate()
+        var deleted = 0
+        var rewritten = 0
         availableDays().forEach { day ->
+            val date = LocalDate.parse(day)
+            if (!date.isBefore(today)) return@forEach
             val file = logPath().resolve("open-fls-backend.$day.log")
-            if (LocalDate.parse(day).isBefore(from.atZone(zone).toLocalDate())) Files.deleteIfExists(file)
-            else if (LocalDate.parse(day) == from.atZone(zone).toLocalDate()) {
-                // The selected entry and all entries older than it are removed.
-                val kept = parse(file).filter { Instant.parse(it.timestamp).isAfter(from) }
-                Files.writeString(file, kept.joinToString("\n") { format(it) }.let { if (it.isEmpty()) it else "$it\n" })
+            when {
+                cutoff == null || date.isBefore(cutoff) -> {
+                    Files.deleteIfExists(file)
+                    deleted++
+                }
+                date == cutoff -> {
+                    val kept = parse(file).filter { (entry, _) -> Instant.parse(entry.timestamp).isAfter(from) }
+                    if (kept.isEmpty()) {
+                        Files.deleteIfExists(file)
+                        deleted++
+                    } else {
+                        val temp = file.resolveSibling(file.fileName.toString() + ".tmp")
+                        Files.writeString(temp, kept.joinToString("") { (_, raw) -> "$raw\n" })
+                        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                        rewritten++
+                    }
+                }
             }
         }
+        val todayKept = availableDays().contains(today.toString()) && (cutoff == null || !cutoff.isBefore(today))
+        return LogDeleteResponse(deleted, rewritten, todayKept)
     }
 
     fun streamExport(query: LogQueryRequest, output: OutputStream) {
@@ -99,9 +134,9 @@ class LogAdministrationService(
                 val path = logPath().resolve("open-fls-backend.$day.log")
                 if (!Files.exists(path)) return@forEach
                 zip.putNextEntry(ZipEntry("open-fls-backend.$day.log"))
-                streamEntries(path) { entry ->
+                streamEntries(path) { entry, raw ->
                     if (matches(entry, query)) {
-                        zip.write(format(entry).toByteArray(StandardCharsets.UTF_8))
+                        zip.write(raw.toByteArray(StandardCharsets.UTF_8))
                         zip.write('\n'.code)
                     }
                 }
@@ -146,33 +181,59 @@ class LogAdministrationService(
         return all.filter { day -> LocalDate.parse(day) in from..to }
     }
 
-    private fun parse(path: Path): List<LogEntryResponse> {
-        if (!Files.exists(path)) return emptyList()
-        val result = mutableListOf<LogEntryResponse>()
-        streamEntries(path) { result.add(it) }
+    private fun parse(path: Path): List<Pair<LogEntryResponse, String>> {
+        val result = mutableListOf<Pair<LogEntryResponse, String>>()
+        streamEntries(path) { entry, raw -> result.add(entry to raw) }
         return result
     }
 
-    private fun streamEntries(path: Path, consumer: (LogEntryResponse) -> Unit) {
+    /** Streams entries together with their unchanged original text (needed for lossless export and delete). */
+    private fun streamEntries(path: Path, consumer: (LogEntryResponse, String) -> Unit) {
         if (!Files.exists(path)) return
         var current: LogEntryResponse? = null
+        val raw = StringBuilder()
+        fun flush() {
+            current?.let { consumer(it, raw.toString()) }
+            current = null
+            raw.setLength(0)
+        }
         Files.newBufferedReader(path, StandardCharsets.UTF_8).use { reader ->
             reader.forEachLine { line ->
-            val match = entryStart.matchEntire(line)
-            if (match != null) {
-                current?.let(consumer)
-                current = LogEntryResponse(Instant.parse(match.groupValues[1].replace(Regex("([+-]\\d{2})(\\d{2})$"), "$1:$2")).toString(), match.groupValues[3], match.groupValues[4], match.groupValues[2], match.groupValues[5])
-            } else if (current != null) {
-                // Continuation lines (exception stacktrace, "Caused by", "... N more") are
-                // kept separately so the UI can hide them behind a per-entry toggle.
-                current = current!!.copy(stacktrace = current!!.stacktrace?.let { "$it\n$line" } ?: line)
-            }
+                val start = LogEntryParser.parseStart(line)
+                if (start != null) {
+                    flush()
+                    current = start
+                    raw.append(line)
+                } else if (current != null) {
+                    // Continuation lines of legacy text files (stacktrace, "Caused by", "... N more")
+                    // are kept separately so the UI can hide them behind a per-entry toggle.
+                    current = current!!.copy(stacktrace = current!!.stacktrace?.let { "$it\n$line" } ?: line)
+                    raw.append('\n').append(line)
+                }
             }
         }
-        current?.let(consumer)
+        flush()
     }
 
-    private fun matches(entry: LogEntryResponse, query: LogQueryRequest) = listOfNotNull(query.query?.let { entry.message.contains(it, true) || entry.logger.contains(it, true) || entry.stacktrace?.contains(it, true) == true }, query.level?.let { entry.level.equals(it, true) }, query.logger?.let { entry.logger.contains(it, true) }, query.thread?.let { entry.thread.contains(it, true) }).all { it }
-    private fun format(entry: LogEntryResponse) = "${entry.timestamp.replace("Z", "+00:00").replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")} [${entry.thread}] ${entry.level.padEnd(5)} ${entry.logger} - ${entry.message}" + (entry.stacktrace?.let { "\n$it" } ?: "")
+    private fun matches(entry: LogEntryResponse, query: LogQueryRequest) = listOfNotNull(
+        query.query?.let {
+            entry.message.contains(it, true) || entry.logger.contains(it, true) ||
+                entry.eventName?.contains(it, true) == true || entry.stacktrace?.contains(it, true) == true
+        },
+        query.level?.let { entry.level.equals(it, true) },
+        query.logger?.let { entry.logger.contains(it, true) },
+        query.thread?.let { entry.thread.contains(it, true) },
+        query.eventName?.let { entry.eventName?.startsWith(it, true) == true },
+        query.outcome?.let { entry.outcome.equals(it, true) },
+        query.userId?.let { entry.userId == it },
+        query.correlationId?.let { entry.correlationId == it },
+        query.onlyApplication.takeIf { it }?.let { entry.logger.startsWith(APPLICATION_LOGGER_PREFIX) },
+    ).all { it }
+
+    private companion object {
+        const val APPLICATION_LOGGER_PREFIX = "de.vinz.openfls"
+        const val DEFAULT_MAX_SCAN_BYTES = 256L * 1024 * 1024
+    }
+
     private fun logPath(): Path = Path.of(logDirectory).also { Files.createDirectories(it) }
 }

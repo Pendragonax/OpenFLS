@@ -55,12 +55,12 @@ class EvaluationControllerWebMvcTest {
         updatedBy = "Muster Max", updatedAt = LocalDateTime.of(2026, 2, 1, 8, 0)
     )
 
-    private fun post(): Int = mockMvc.post("/evaluations") {
+    private fun post(): Int = mockMvc.post("/api/evaluations") {
         contentType = MediaType.APPLICATION_JSON
         content = createJson
     }.andReturn().response.status
 
-    private fun put(): Int = mockMvc.put("/evaluations") {
+    private fun put(): Int = mockMvc.put("/api/evaluations") {
         contentType = MediaType.APPLICATION_JSON
         content = updateJson
     }.andReturn().response.status
@@ -69,7 +69,7 @@ class EvaluationControllerWebMvcTest {
     fun create_success_returnsOk() {
         given(evaluationService.create(createRequest)).willReturn(EvaluationCreateResult.Success(response()))
 
-        val result = mockMvc.post("/evaluations") {
+        val result = mockMvc.post("/api/evaluations") {
             contentType = MediaType.APPLICATION_JSON
             content = createJson
         }.andReturn()
@@ -131,7 +131,7 @@ class EvaluationControllerWebMvcTest {
     fun delete_success_returnsOk() {
         given(evaluationService.delete(100L)).willReturn(EvaluationDeleteResult.Success(response()))
 
-        val result = mockMvc.delete("/evaluations/100").andReturn()
+        val result = mockMvc.delete("/api/evaluations/100").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
     }
@@ -140,21 +140,21 @@ class EvaluationControllerWebMvcTest {
     fun delete_unknownEvaluation_returnsNotFound() {
         given(evaluationService.delete(100L)).willReturn(EvaluationDeleteResult.NotFound)
 
-        assertThat(mockMvc.delete("/evaluations/100").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.delete("/api/evaluations/100").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
     fun delete_forbidden_returns403() {
         given(evaluationService.delete(100L)).willReturn(EvaluationDeleteResult.Forbidden)
 
-        assertThat(mockMvc.delete("/evaluations/100").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.delete("/api/evaluations/100").andReturn().response.status).isEqualTo(403)
     }
 
     @Test
     fun delete_archivedClient_returns409() {
         given(evaluationService.delete(100L)).willReturn(EvaluationDeleteResult.ClientArchived)
 
-        assertThat(mockMvc.delete("/evaluations/100").andReturn().response.status).isEqualTo(409)
+        assertThat(mockMvc.delete("/api/evaluations/100").andReturn().response.status).isEqualTo(409)
     }
 
     @Test
@@ -162,7 +162,7 @@ class EvaluationControllerWebMvcTest {
         given(evaluationService.getYearEvaluationsByAssistancePlanIdAndYear(1L, 2026))
             .willReturn(EvaluationYearResult.Success(EvaluationYearResponse(2026, emptyList())))
 
-        val result = mockMvc.get("/evaluations/assistance_plan/1/2026").andReturn()
+        val result = mockMvc.get("/api/evaluations/assistance_plan/1/2026").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"year\":2026")
@@ -173,7 +173,7 @@ class EvaluationControllerWebMvcTest {
         given(evaluationService.getYearEvaluationsByAssistancePlanIdAndYear(1L, 2026))
             .willReturn(EvaluationYearResult.AssistancePlanNotFound)
 
-        assertThat(mockMvc.get("/evaluations/assistance_plan/1/2026").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/evaluations/assistance_plan/1/2026").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -181,6 +181,6 @@ class EvaluationControllerWebMvcTest {
         given(evaluationService.getYearEvaluationsByAssistancePlanIdAndYear(1L, 2026))
             .willReturn(EvaluationYearResult.Forbidden)
 
-        assertThat(mockMvc.get("/evaluations/assistance_plan/1/2026").andReturn().response.status).isEqualTo(403)
+        assertThat(mockMvc.get("/api/evaluations/assistance_plan/1/2026").andReturn().response.status).isEqualTo(403)
     }
 }

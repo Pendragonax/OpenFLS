@@ -1,6 +1,7 @@
 <div class="container h-100">
   <div class="row h-100 justify-content-center align-items-center">
     <mat-card class="mat-elevation-z7 max-width-500">
+      <img src="assets/img/logo.svg" alt="OpenFLS" class="d-block mx-auto mt-3" height="90" width="100">
       <mat-card-title class="text-center h1">Anmeldung</mat-card-title>
       <mat-card-content class="text-center">
         <form [formGroup]="loginForm" (ngSubmit)="login()">
@@ -40,6 +41,9 @@
                              class="loading"
                              [color]="'accent'"></mat-spinner>
                 }
+              </div>
+              <div class="row mt-3">
+                <a class="btn btn-outline-secondary" [href]="v2LoginUrl">Neue Oberfläche ausprobieren</a>
               </div>
             </div>
           </fieldset>

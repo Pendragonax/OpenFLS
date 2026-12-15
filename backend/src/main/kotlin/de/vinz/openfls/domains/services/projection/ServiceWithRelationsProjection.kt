@@ -10,6 +10,7 @@ interface ServiceWithRelationsProjection {
     val title: String
     val content: String
     val groupService: Boolean
+    val unfinished: Boolean
     val archivedService: Boolean
     val institution: ServiceInstitutionProjection
     val employee: ServiceEmployeeProjection

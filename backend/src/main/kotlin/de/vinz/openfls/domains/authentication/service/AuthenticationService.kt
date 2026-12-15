@@ -5,6 +5,7 @@ import de.vinz.openfls.domains.authentication.dto.ChangePasswordRequest
 import de.vinz.openfls.domains.authentication.dto.ChangePasswordResult
 import de.vinz.openfls.domains.authentication.dto.LoginResponse
 import de.vinz.openfls.domains.employees.dto.EmployeeDetailResponse
+import de.vinz.openfls.domains.employees.dto.EmployeeViewer
 import de.vinz.openfls.domains.employees.entity.Employee
 import de.vinz.openfls.domains.employees.entity.EmployeeAccess
 import de.vinz.openfls.domains.employees.service.EmployeeAccessService
@@ -77,6 +78,10 @@ class AuthenticationService(
             return ChangePasswordResult.WrongOldPassword
         }
 
+        if (!PasswordPolicy.isValid(request.newPassword)) {
+            return ChangePasswordResult.WeakNewPassword
+        }
+
         val newEncryptedPassword = passwordEncoder.encode(request.newPassword).orEmpty()
         employeeAccessService.changePassword(userId, newEncryptedPassword)
         return ChangePasswordResult.Success
@@ -88,10 +93,10 @@ class AuthenticationService(
 
         // initial admin from CustomUserDetailsService
         if (userId == 0L) {
-            return EmployeeDetailResponse.from(getInitialAdminEmployee())
+            return EmployeeDetailResponse.from(getInitialAdminEmployee(), showUsername = true)
         }
 
-        return employeeService.getEmployeeDetailById(userId, includeArchived = true)
+        return employeeService.getEmployeeDetailById(userId, includeArchived = true, viewer = EmployeeViewer(userId, isAdmin = false))
     }
 
     private fun getCurrentUserId(): Long {
@@ -108,7 +113,6 @@ class AuthenticationService(
                 lastname = "Administrator",
                 phonenumber = "",
                 email = "",
-                inactive = false,
                 description = "",
                 access = EmployeeAccess(
                         id = 0,

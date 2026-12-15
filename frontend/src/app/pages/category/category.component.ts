@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import {deleteFailureMessage} from '../../shared/helpers/delete-error';
 import {CategoryTemplateDto} from "../../shared/dtos/category-template-dto.model";
 import {NgbModal} from "@ng-bootstrap/ng-bootstrap";
 import {CategoriesService} from "../../shared/services/categories.service";
@@ -36,7 +37,7 @@ export class CategoryComponent extends TablePageComponent<CategoryTemplateDto, C
       .delete(value.id)
       .subscribe({
         next: () => this.handleSuccess("Kategorien gelöscht"),
-        error: () => this.handleFailure("Fehler beim löschen")
+        error: (error) => this.handleFailure(deleteFailureMessage(error))
       })
   }
 

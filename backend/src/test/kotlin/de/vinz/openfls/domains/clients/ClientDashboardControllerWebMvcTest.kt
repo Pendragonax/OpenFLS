@@ -1,7 +1,15 @@
 package de.vinz.openfls.domains.clients
 
 import de.vinz.openfls.domains.clients.dto.ClientDashboardResult
+import de.vinz.openfls.domains.documents.dto.CrisisPlanResponse
+import de.vinz.openfls.domains.documents.dto.CrisisPlanStatus
+import de.vinz.openfls.domains.clients.dto.ClientServiceStaleness
 import de.vinz.openfls.domains.clients.service.ClientDashboardService
+import de.vinz.openfls.domains.clients.service.ClientProjectionService
+import de.vinz.openfls.domains.clients.dto.ClientProjectionAvailability
+import de.vinz.openfls.domains.clients.dto.ClientProjectionPeriod
+import de.vinz.openfls.domains.clients.dto.ClientProjectionResponse
+import de.vinz.openfls.domains.clients.dto.ClientProjectionResult
 import de.vinz.openfls.domains.clients.dto.ClientFavoriteResponse
 import de.vinz.openfls.domains.clients.dto.ClientDashboardAccess
 import de.vinz.openfls.domains.clients.dto.ClientDashboardResponse
@@ -33,6 +41,9 @@ class ClientDashboardControllerWebMvcTest {
     lateinit var clientDashboardService: ClientDashboardService
 
     @MockitoBean
+    lateinit var clientProjectionService: ClientProjectionService
+
+    @MockitoBean
     lateinit var employeeFavoriteService: EmployeeFavoriteService
 
     @MockitoBean
@@ -47,11 +58,51 @@ class ClientDashboardControllerWebMvcTest {
     }
 
     @Test
+    fun getProjection_known_returnsProjectionWithRequestedPeriod() {
+        given(clientProjectionService.getProjection(3L, ClientProjectionPeriod.YEAR))
+            .willReturn(ClientProjectionResult.Success(unavailableProjection()))
+
+        val result = mockMvc.get("/api/client_dashboards/client/3/projection?period=YEAR").andReturn()
+
+        assertThat(result.response.status).isEqualTo(200)
+        assertThat(result.response.contentAsString).contains("\"availability\":\"NO_RUNNING_PLAN\"")
+    }
+
+    @Test
+    fun getProjection_defaultsToPlanPeriod() {
+        given(clientProjectionService.getProjection(3L, ClientProjectionPeriod.PLAN))
+            .willReturn(ClientProjectionResult.Success(unavailableProjection()))
+
+        assertThat(mockMvc.get("/api/client_dashboards/client/3/projection").andReturn().response.status).isEqualTo(200)
+    }
+
+    @Test
+    fun getProjection_unknownClient_returns404() {
+        given(clientProjectionService.getProjection(3L, ClientProjectionPeriod.PLAN)).willReturn(ClientProjectionResult.NotFound)
+
+        assertThat(mockMvc.get("/api/client_dashboards/client/3/projection").andReturn().response.status).isEqualTo(404)
+    }
+
+    @Test
+    fun getProjection_withoutRight_returns403() {
+        given(clientProjectionService.getProjection(3L, ClientProjectionPeriod.PLAN)).willReturn(ClientProjectionResult.Forbidden)
+
+        assertThat(mockMvc.get("/api/client_dashboards/client/3/projection").andReturn().response.status).isEqualTo(403)
+    }
+
+    private fun unavailableProjection() = ClientProjectionResponse(
+        availability = ClientProjectionAvailability.NO_RUNNING_PLAN, period = ClientProjectionPeriod.PLAN,
+        rangeStart = null, rangeEnd = null, today = java.time.LocalDate.of(2026, 3, 10), hourMode = null,
+        longTerm = null, recent = null,
+        sollEndFromMinutes = null, sollEndTillMinutes = null, points = emptyList()
+    )
+
+    @Test
     fun getDashboard_knownClient_returnsDashboardWithAccessStates() {
         given(clientDashboardService.getDashboard(3L))
             .willReturn(ClientDashboardResult.Success(dashboardDto(ClientDashboardAccess.GRANTED)))
 
-        val result = mockMvc.get("/client_dashboards/client/3").andReturn()
+        val result = mockMvc.get("/api/client_dashboards/client/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"assistancePlanAccess\":\"GRANTED\"")
@@ -62,7 +113,7 @@ class ClientDashboardControllerWebMvcTest {
         given(clientDashboardService.getDashboard(3L))
             .willReturn(ClientDashboardResult.Success(dashboardDto(ClientDashboardAccess.DENIED)))
 
-        val result = mockMvc.get("/client_dashboards/client/3").andReturn()
+        val result = mockMvc.get("/api/client_dashboards/client/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"servicesAccess\":\"DENIED\"")
@@ -72,7 +123,7 @@ class ClientDashboardControllerWebMvcTest {
     fun getDashboard_unknownClient_returnsNotFound() {
         given(clientDashboardService.getDashboard(404L)).willReturn(ClientDashboardResult.NotFound)
 
-        assertThat(mockMvc.get("/client_dashboards/client/404").andReturn().response.status).isEqualTo(404)
+        assertThat(mockMvc.get("/api/client_dashboards/client/404").andReturn().response.status).isEqualTo(404)
     }
 
     @Test
@@ -81,7 +132,7 @@ class ClientDashboardControllerWebMvcTest {
             listOf(ClientFavoriteResponse(3L, "Max", "Mustermann", false, 5L, "Inst", true, null, 2, 1))
         )
 
-        val result = mockMvc.get("/client_dashboards/favorites").andReturn()
+        val result = mockMvc.get("/api/client_dashboards/favorites").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         assertThat(result.response.contentAsString).contains("\"clientId\":3")
@@ -91,7 +142,7 @@ class ClientDashboardControllerWebMvcTest {
     fun addFavorite_unknownClient_returnsNotFound() {
         given(employeeFavoriteService.addClientFavorite(7L, 404L)).willReturn(EmployeeFavoriteResult.ClientNotFound)
 
-        val result = mockMvc.post("/client_dashboards/favorites/client/404").andReturn()
+        val result = mockMvc.post("/api/client_dashboards/favorites/client/404").andReturn()
 
         assertThat(result.response.status).isEqualTo(404)
     }
@@ -100,7 +151,7 @@ class ClientDashboardControllerWebMvcTest {
     fun addFavorite_knownClient_storesTheFavoriteForTheSignedInEmployee() {
         given(employeeFavoriteService.addClientFavorite(7L, 3L)).willReturn(EmployeeFavoriteResult.Success)
 
-        val result = mockMvc.post("/client_dashboards/favorites/client/3").andReturn()
+        val result = mockMvc.post("/api/client_dashboards/favorites/client/3").andReturn()
 
         assertThat(result.response.status).isEqualTo(200)
         verify(employeeFavoriteService).addClientFavorite(7L, 3L)
@@ -121,7 +172,12 @@ class ClientDashboardControllerWebMvcTest {
         assistancePlanCount = 0,
         servicesAccess = access,
         latestServices = emptyList(),
+        daysSinceLastService = null,
+        serviceStaleness = ClientServiceStaleness.NONE,
+        team = emptyList(),
+        weeklyMinutes = emptyList(),
         tasks = emptyList(),
-        openTaskCount = 0
+        openTaskCount = 0,
+        crisisPlan = CrisisPlanResponse(CrisisPlanStatus.MISSING, null, null, null, null, null, null, null, null, 0)
     )
 }

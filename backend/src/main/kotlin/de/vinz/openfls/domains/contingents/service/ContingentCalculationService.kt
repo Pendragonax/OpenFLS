@@ -18,7 +18,7 @@ class ContingentCalculationService {
         contingent: Contingent,
         absences: List<Absence>
     ): List<Double> {
-        val workdayDailyHours = contingent.weeklyServiceHours / 5
+        val workdayDailyHours = contingent.weeklyMinutes / 60.0 / 5
         val workdays = DateService.calculateWorkdaysInHesseBetween(contingent.start, contingent.end, year)
         val absenceDays = countAbsenceDaysInContingentForYear(year, contingent, absences)
         val realWorkDays = workdays - absenceDays
@@ -50,7 +50,7 @@ class ContingentCalculationService {
         val end = contingent.end ?: LocalDate.of(year, month, 1).plusMonths(1).minusDays(1)
         val workdays = DateService.countWorkDaysOfMonthAndYearBetweenStartAndEnd(year, month, contingent.start, end)
         val absenceDays = countAbsenceDaysBy(year, month, contingent, absences)
-        return TimeDoubleService.convertDoubleToTimeDouble((workdays - absenceDays) * (contingent.weeklyServiceHours / 5))
+        return TimeDoubleService.convertDoubleToTimeDouble((workdays - absenceDays) * (contingent.weeklyMinutes / 60.0 / 5))
     }
 
     @InternalEntityApi
@@ -103,16 +103,13 @@ class ContingentCalculationService {
             return 0.0
         }
 
-        val contingentWeeklyHours = contingents.firstOrNull { contingent ->
-            (contingent.start.isBefore(date) || contingent.start.isEqual(date)) &&
-                    (contingent.end == null || contingent.end!!.isAfter(date) || contingent.end!!.isEqual(date))
-        }
-
-        return if (contingentWeeklyHours != null) {
-            (contingentWeeklyHours.weeklyServiceHours * 60) / 5
-        } else {
-            0.0
-        }
+        // Kontingente verschiedener Bereiche dürfen sich überschneiden und addieren sich (je Bereich sind Überschneidungen verboten).
+        return contingents
+            .filter { contingent ->
+                (contingent.start.isBefore(date) || contingent.start.isEqual(date)) &&
+                        (contingent.end == null || contingent.end!!.isAfter(date) || contingent.end!!.isEqual(date))
+            }
+            .sumOf { it.weeklyMinutes / 5.0 }
     }
 
     @InternalEntityApi

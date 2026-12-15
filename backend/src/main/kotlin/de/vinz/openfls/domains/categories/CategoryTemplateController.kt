@@ -1,5 +1,7 @@
 package de.vinz.openfls.domains.categories
 
+import de.vinz.openfls.domains.categories.service.CategoryTemplateDeletionService
+import de.vinz.openfls.common.web.DeleteConflictResponse
 import de.vinz.openfls.domains.categories.dto.CategoryTemplateCreateRequest
 import de.vinz.openfls.domains.categories.dto.CategoryTemplateDeleteResult
 import de.vinz.openfls.domains.categories.dto.CategoryTemplateUpdateRequest
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/categories")
 class CategoryTemplateController(
         private val categoryTemplateService: CategoryTemplateService,
+        private val categoryTemplateDeletionService: CategoryTemplateDeletionService,
         private val performanceLoggingService: PerformanceLoggingService
 ) {
 
@@ -65,9 +68,10 @@ class CategoryTemplateController(
         val startMs = System.currentTimeMillis()
 
         return try {
-            when (val result = categoryTemplateService.delete(id)) {
+            when (val result = categoryTemplateDeletionService.delete(id)) {
                 is CategoryTemplateDeleteResult.Success -> ResponseEntity.ok(result.response)
                 CategoryTemplateDeleteResult.NotFound -> categoryTemplateNotFound()
+            is CategoryTemplateDeleteResult.InUse -> DeleteConflictResponse.inUse("category template", result.usages)
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

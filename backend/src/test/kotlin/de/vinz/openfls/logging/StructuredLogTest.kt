@@ -25,6 +25,7 @@ class StructuredLogTest {
 
     @AfterEach
     fun tearDown() {
+        logbackLogger.level = null
         logbackLogger.detachAppender(appender)
         appender.stop()
         MDC.clear()
@@ -45,12 +46,11 @@ class StructuredLogTest {
         assertThat(event.level).isEqualTo(Level.ERROR)
         assertThat(event.throwableProxy).isNotNull
         assertThat(event.throwableProxy.className).isEqualTo("java.lang.RuntimeException")
-        assertThat(event.formattedMessage)
-            .contains("event_name=application.request.failed")
-            .contains("outcome=failure")
-            .contains("exception.type=java.lang.RuntimeException")
-            .contains("exception.root_type=java.lang.IllegalStateException")
-            .contains("exception.message=wrapper_failed")
+        assertThat(event.formattedMessage).isEqualTo("application.request.failed failed")
+        assertThat(fields(event))
+            .containsEntry("event_name", "application.request.failed")
+            .containsEntry("outcome", "failure")
+            .containsEntry("exception.message", "wrapper failed")
     }
 
     @Test
@@ -100,9 +100,21 @@ class StructuredLogTest {
         StructuredLog.error(slf4jLogger, "evt", exception)
 
         // Then
-        val rendered = appender.list.single().formattedMessage
+        val rendered = fields(appender.list.single())["exception.message"] as String
         assertThat(rendered).doesNotContain("\n").doesNotContain("\r").doesNotContain("\t")
-        assertThat(rendered).contains("exception.message=line1_ERROR_forged-second-line_with_tabs")
+        assertThat(rendered).isEqualTo("line1_ERROR forged-second-line_with_tabs")
+    }
+
+    @Test
+    fun error_databaseException_doesNotLogItsMessage() {
+        // Given
+        val exception = org.springframework.dao.DataIntegrityViolationException("Key (email)=(max@example.org) already exists")
+
+        // When
+        StructuredLog.error(slf4jLogger, "evt", exception)
+
+        // Then
+        assertThat(fields(appender.list.single())["exception.message"] as String).doesNotContain("max").doesNotContain("example")
     }
 
     @Test
@@ -114,11 +126,11 @@ class StructuredLogTest {
         StructuredLog.error(slf4jLogger, "evt", exception)
 
         // Then
-        assertThat(appender.list.single().formattedMessage).contains("exception.message=none")
+        assertThat(fields(appender.list.single())).containsEntry("exception.message", "none")
     }
 
     @Test
-    fun error_withRequestContextInMdc_includesCorrelationAndHttpFields() {
+    fun error_withRequestContextInMdc_carriesContextInMdcOfTheEvent() {
         // Given
         MDC.put(StructuredLog.MDC_CORRELATION_ID, "abc-123")
         MDC.put(StructuredLog.MDC_HTTP_METHOD, "POST")
@@ -128,11 +140,77 @@ class StructuredLogTest {
         StructuredLog.error(slf4jLogger, "evt", RuntimeException("x"))
 
         // Then
-        assertThat(appender.list.single().formattedMessage)
-            .contains("correlation_id=abc-123")
-            .contains("http.method=POST")
-            .contains("http.path=/api/employees")
+        assertThat(appender.list.single().mdcPropertyMap)
+            .containsEntry("correlation_id", "abc-123")
+            .containsEntry("http.method", "POST")
+            .containsEntry("http.path", "/api/employees")
     }
+
+    @Test
+    fun request_clientError_logsWarnWithReadableMessageAndStatusFields() {
+        // Given
+        val httpLogger = LoggerFactory.getLogger("de.vinz.openfls.http") as Logger
+        val httpAppender = ListAppender<ILoggingEvent>().also { it.start(); httpLogger.addAppender(it) }
+
+        try {
+            // When
+            StructuredLog.request("GET", "/api/hour_types", 401, 17)
+
+            // Then
+            val event = httpAppender.list.single()
+            assertThat(event.level).isEqualTo(Level.WARN)
+            assertThat(event.formattedMessage).isEqualTo("GET /api/hour_types -> 401 in 17 ms")
+            assertThat(fields(event))
+                .containsEntry("event_name", "http.request.completed")
+                .containsEntry("outcome", "denied")
+                .containsEntry("http.status", 401)
+                .containsEntry("duration_ms", 17L)
+        } finally {
+            httpLogger.detachAppender(httpAppender)
+        }
+    }
+
+    @Test
+    fun performance_slowCall_logsInfoWithMarkerAndDuration() {
+        // Given
+        logbackLogger.level = Level.DEBUG
+
+        // When
+        StructuredLog.performance(slf4jLogger, "getAll", 750, 500)
+
+        // Then
+        val event = appender.list.single()
+        assertThat(event.level).isEqualTo(Level.INFO)
+        assertThat(event.formattedMessage).isEqualTo("[performance-log] getAll took 750 ms")
+        assertThat(fields(event)).containsEntry("duration_ms", 750L).containsEntry("slow", true)
+    }
+
+    @Test
+    fun performance_fastCall_logsOnlyAtDebug() {
+        // Given
+        logbackLogger.level = Level.DEBUG
+
+        // When
+        StructuredLog.performance(slf4jLogger, "getAll", 20, 500)
+
+        // Then
+        assertThat(appender.list.single().level).isEqualTo(Level.DEBUG)
+    }
+
+    @Test
+    fun performance_fastCallAtInfoLevel_isNotLogged() {
+        // Given
+        logbackLogger.level = Level.INFO
+
+        // When
+        StructuredLog.performance(slf4jLogger, "getAll", 20, 500)
+
+        // Then
+        assertThat(appender.list).isEmpty()
+    }
+
+    private fun fields(event: ILoggingEvent): Map<String, Any?> =
+        event.keyValuePairs.associate { it.key to it.value }
 
     private class ProjectException(message: String) : Exception(message)
 }

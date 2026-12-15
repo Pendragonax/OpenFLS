@@ -98,6 +98,8 @@ write_status() {
   printf '%s\n' "$status_line" >> "$STATUS_DIR/history.jsonl"
   tail -n "$BACKUP_HISTORY_MAX_ENTRIES" "$STATUS_DIR/history.jsonl" > "$STATUS_DIR/history.jsonl.tmp"
   mv -f "$STATUS_DIR/history.jsonl.tmp" "$STATUS_DIR/history.jsonl"
+  # Optionaler Dead-Man's-Switch (BACKUP_PING_URL); scheitert nie den Lauf.
+  bash "$(dirname "${BASH_SOURCE[0]}")/database_ping.sh" "${BACKUP_PING_URL:-}" "$outcome" || true
 }
 
 # Entfernt unvollständige Dateien und gibt nur die selbst gehaltene Sperre frei.
@@ -249,8 +251,31 @@ size_bytes="$(stat -c '%s' "$backup_file")"
 sha256="$(awk 'NR == 1 { print $1 }' "$checksum_file")"
 finished_at="$(date -u +'%Y-%m-%dT%H:%M:%S.000Z')"
 duration_seconds="$(( $(date +%s) - started_epoch ))"
-printf '{"schema_version":1,"timestamp":"%s","level":"INFO","event_name":"backup.created","outcome":"success","service":"openfls-backup","run_id":"%s","database":"%s","backup_file":"%s","size_bytes":%s,"sha256":"%s","duration_seconds":%s}\n' \
-  "$finished_at" "$run_id" "$MYSQL_DATABASE" "$(basename "$backup_file")" "$size_bytes" "$sha256" "$duration_seconds" > "$metadata_file"
+
+# Hält den erwarteten Inhalt für den automatischen Restore-Test fest: höchste
+# Flyway-Version und Zeilenzahl je Tabelle. Die Zahlen werden unmittelbar nach
+# dem Dump gelesen und sind nur ein Richtwert (zwischen Dump und Zählung kann
+# geschrieben worden sein); der Restore-Test wertet sie deshalb nur als
+# "Tabelle war nicht leer" und "Tabellenliste/Flyway-Version stimmen" aus.
+# Fehler hier dürfen ein verifiziertes Backup nicht verwerfen.
+flyway_version=""
+tables_json=""
+if table_names="$(mysql --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" --batch --skip-column-names \
+    -e "SELECT table_name FROM information_schema.tables WHERE table_schema = '${MYSQL_DATABASE}' AND table_type = 'BASE TABLE' ORDER BY table_name" 2>/dev/null)"; then
+  for table_name in $table_names; do
+    case "$table_name" in *[!A-Za-z0-9_]*) continue ;; esac
+    row_count="$(mysql --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" --batch --skip-column-names \
+      -e "SELECT COUNT(*) FROM \`${MYSQL_DATABASE}\`.\`${table_name}\`" 2>/dev/null || true)"
+    case "$row_count" in ''|*[!0-9]*) continue ;; esac
+    tables_json="${tables_json:+$tables_json,}\"$table_name\":$row_count"
+  done
+  flyway_version="$(mysql --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" --batch --skip-column-names \
+    -e "SELECT version FROM \`${MYSQL_DATABASE}\`.flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1" 2>/dev/null || true)"
+  case "$flyway_version" in *[!0-9.]*) flyway_version="" ;; esac
+fi
+
+printf '{"schema_version":1,"timestamp":"%s","level":"INFO","event_name":"backup.created","outcome":"success","service":"openfls-backup","run_id":"%s","database":"%s","backup_file":"%s","size_bytes":%s,"sha256":"%s","duration_seconds":%s,"flyway_version":"%s","tables":{%s}}\n' \
+  "$finished_at" "$run_id" "$MYSQL_DATABASE" "$(basename "$backup_file")" "$size_bytes" "$sha256" "$duration_seconds" "$flyway_version" "$tables_json" > "$metadata_file"
 
 # Löscht ausschließlich abgelaufene, eigene Dump-Dateien samt Begleitdateien.
 find "$BACKUP_DIR" -maxdepth 1 -type f -name '*.sql.gz' -mtime "+$BACKUP_RETENTION_DAYS" -print0 \

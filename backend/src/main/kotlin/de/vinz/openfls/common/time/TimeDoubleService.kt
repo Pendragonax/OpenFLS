@@ -7,7 +7,7 @@ import kotlin.math.abs
 class TimeDoubleService {
     companion object {
         fun roundDoubleToTwoDigits(value: Double): Double {
-            return String.format("%.2f", value).toDouble()
+            return value.toTwoDecimalPlaces()
         }
 
         fun convertDoubleToTimeDouble(value: Double): Double {
@@ -79,7 +79,10 @@ class TimeDoubleService {
             return sign * (hours * 60 + minutes)
         }
 
-        private fun Double.toTwoDecimalPlaces(): Double = String.format("%.2f", this).toDouble()
+        // Locale-unabhängig: String.format("%.2f") liefert unter de_DE "0,30", was toDouble() ablehnt.
+        // HALF_UP entspricht dem bisherigen %.2f-Verhalten (auf Basis der kürzesten Double-Darstellung).
+        private fun Double.toTwoDecimalPlaces(): Double =
+            BigDecimal.valueOf(this).setScale(2, RoundingMode.HALF_UP).toDouble()
 
         private fun Double.roundHalfToEven(): Int {
             val floorValue = this.toInt()

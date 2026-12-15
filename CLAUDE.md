@@ -33,9 +33,18 @@ Hinweise.
   im Controller. Performance-Logging: `startMs` immer als erste Zeile, vor
   jeder Prüfung und außerhalb `try`/`catch`; Logging im `finally`.
   Arbeitsmodus pro Domäne: Inventur → Vorschlag → Freigabe → Umsetzung.
+- **Frontend v2 (React):** UI/UX-Leitlinien gelten verbindlich für jede Arbeit in `frontend-v2/`:
+  @docs/frontend-ux.md
+  Entscheidungen, Stack und offene Punkte: `docs/frontend.md`. Nach Frontend-Arbeit oder -Entscheidungen den Skill
+  `frontend-v2-review` ausführen (schlägt Doku-Updates vor, schreibt erst nach Zustimmung).
+- **Befunde (Backend und Frontend):** Verbindliche Regel in `AGENTS.md` → „Befunde“. Offene Befunde:
+  `docs/backend-befunde.md` (B-Nummern) und `docs/frontend-befunde.md` (F-Nummern). Auffälligkeiten
+  fortwährend suchen und dem User aufzeigen; nach seiner Bestätigung dort eintragen (nicht nur im Chat nennen),
+  nie ungefragt beheben. Vor Arbeit in einem Bereich die zugehörigen offenen Befunde prüfen. Ein Eintrag gilt
+  nicht als beauftragt.
 - **Logging:** Für alle Änderungen am Logging gilt `docs/logging-guide.md`.
 - **Skills:** Projekt-Skills liegen unter `.claude/skills/` (portiert aus
-  `.codex/skills/`): `build`, `mockup`, `local-fix-test-coverage`.
+  `.codex/skills/`): `build`, `mockup`, `local-fix-test-coverage`, `frontend-v2-review`.
 - **MCP-Server:** In `.mcp.json` definiert – Spring-Docs, Angular-Docs (Context7),
   Playwright. Bevorzugt die offiziellen Doku-Quellen für Spring Boot / Spring
   Data / Spring Security / Angular. Playwright bzw. Browser-Automatisierung nur
