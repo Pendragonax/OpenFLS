@@ -11,7 +11,7 @@
 **/.idea
 **/*.iml
 frontend/dist
-frontend-v2
+frontend-v2/dist
 .git
 secrets
 docker
