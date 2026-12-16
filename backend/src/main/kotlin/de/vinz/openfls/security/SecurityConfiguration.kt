@@ -112,6 +112,8 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/hour_types/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/hour_types/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/hour_types/**").hasAuthority("ADMIN")
+                        // Einstellungen der Zuteilungen ändert auch die Leitung; der Controller prüft die Leitung des Bereichs.
+                        .requestMatchers(HttpMethod.PUT, "/api/institutions/*/allocation_settings").hasAnyAuthority("ADMIN", "LEAD")
                         .requestMatchers(HttpMethod.POST, "/api/institutions/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/institutions/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/institutions/**").hasAuthority("ADMIN")

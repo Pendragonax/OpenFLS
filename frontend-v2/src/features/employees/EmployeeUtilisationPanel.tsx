@@ -40,7 +40,7 @@ export function EmployeeUtilisationPanel({ employeeId, institutionIds }: { emplo
   if (institutionIds.length === 0) return null
   return (
     <Panel
-      title="Auslastung"
+      title="Auslastung (geleistet)"
       action={
         <label className="flex items-center gap-2 text-xs font-medium">
           <span className="sr-only sm:not-sr-only">Jahr</span>

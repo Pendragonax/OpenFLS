@@ -16,6 +16,7 @@ import { formatDate, formatMinutes } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useClientFavorites, useFavoritePlans, useMyCalendar, type ClientFavorite, type FavoritePlan } from './api'
 import { WeekPanel } from '@/features/hours/WeekPanel'
+import { MyAllocationsPanel } from '@/features/allocations/MyAllocationsPanel'
 import { DueTasksPanel, LedInstitutionsPanel } from './TodayPanels'
 import { buildFavoriteRows, quickPickIds, type FavoritePlanGroup } from './favorites'
 import { summarize } from './hours'
@@ -63,7 +64,7 @@ export function HomePage() {
         {rights.writesAnywhere && <QuickPicks canWrite={rights.canWrite} />}
       </header>
 
-      {/* Mobil eine Spalte in der Reihenfolge Stunden, Favoriten, Aufgaben, Woche, Bereiche (per `order`, die Spalten-Hüllen sind dort
+      {/* Mobil eine Spalte in der Reihenfolge Stunden, Favoriten, Aufgaben, Woche, Meine Zuteilungen, Bereiche (per `order`, die Spalten-Hüllen sind dort
           `contents`); ab `lg` Hauptspalte links, Nebenspalte rechts. */}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <div className="contents lg:col-start-2 lg:row-start-1 lg:block lg:space-y-6">
@@ -71,7 +72,7 @@ export function HomePage() {
             <MyHoursPanel employeeId={user?.id} />
           </div>
           {rights.ledInstitutionIds.length > 0 && (
-            <div className="order-5">
+            <div className="order-6">
               <LedInstitutionsPanel institutionIds={rights.ledInstitutionIds} />
             </div>
           )}
@@ -82,6 +83,9 @@ export function HomePage() {
           </div>
           <div className="order-3">
             <DueTasksPanel />
+          </div>
+          <div className="order-5">
+            <MyAllocationsPanel />
           </div>
         </div>
         {/* Woche ab `lg` über die volle Breite unter beiden Spalten, damit die sieben Tagesspalten Platz haben. */}

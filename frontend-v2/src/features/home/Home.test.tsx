@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -9,6 +9,7 @@ import type { InstitutionDashboard } from '@/features/institutions/api'
 import type { ServiceListItem } from '@/features/services/api'
 import { toDateString } from '@/lib/time'
 import type { CalendarPeriod, ClientFavorite, FavoritePlan } from './api'
+import type { EmployeeAllocationInstitution } from '@/features/allocations/api'
 import { buildFavoriteRows, quickPickIds } from './favorites'
 import { HomePage } from './HomePage'
 import { summarize } from './hours'
@@ -122,6 +123,7 @@ let permissions: { institutionId: number; writeEntries: boolean; readEntries: bo
 let tasks: Record<number, ClientTaskItem[]>
 let services: ServiceListItem[]
 let dashboards: Record<number, Partial<InstitutionDashboard>>
+let myAllocations: EmployeeAllocationInstitution[]
 
 beforeEach(() => {
   localStorage.clear()
@@ -132,9 +134,11 @@ beforeEach(() => {
   tasks = {}
   services = []
   dashboards = {}
+  myAllocations = []
   server.use(
     http.get('*/api/user', () => HttpResponse.json({ id: 7, firstName: 'Erika', lastName: 'Muster', access: { role: 3 }, permissions })),
     http.get('*/api/contingents/evaluations/employee/7/:end', () => HttpResponse.json({ employeeId: 7, days: [], today: period(0, 0, 1), ...calendar })),
+    http.get('*/api/allocations/me', () => HttpResponse.json(myAllocations)),
     http.get('*/api/client_dashboards/favorites', () => HttpResponse.json(favorites)),
     http.get('*/api/assistance_plans/favorites/preview', () => HttpResponse.json(plans)),
     http.get('*/api/client_tasks/client/:id', ({ params }) => HttpResponse.json(tasks[Number(params.id)] ?? [])),
@@ -328,6 +332,53 @@ describe('Home: Aufgaben, Leistungen, Bereiche', () => {
     renderHome()
     await screen.findByRole('heading', { name: 'Favoriten' })
     expect(screen.queryByRole('heading', { name: 'Meine Bereiche' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Home: Meine Zuteilungen', () => {
+  const mine = (factorApplied: boolean): EmployeeAllocationInstitution => ({
+    institutionId: 1,
+    institutionName: 'Nord',
+    factor: { applied: factorApplied, year: 2026, factor: 1.2, workdays: 253, plannedAbsenceDays: 45 },
+    contingentWeeklyMinutes: 1500,
+    allocatedApprovedWeeklyMinutes: 600,
+    allocatedPlannedWeeklyMinutes: 720,
+    differenceWeeklyMinutes: 780,
+    status: 'FREE',
+    plans: [{ assistancePlanId: 5, clientId: 1, clientFirstname: 'Anna', clientLastname: 'Becker', start: '2026-01-01', end: '2099-12-31', phase: 'ACTIVE', percent: 60, validFrom: '2026-01-01', approvedWeeklyMinutes: 600, plannedWeeklyMinutes: 720 }],
+  })
+
+  it('zeigt je Bereich den Stand und die zu planenden Stunden je Hilfeplan (mit Faktor „zu planen“, daneben genehmigt)', async () => {
+    myAllocations = [mine(true)]
+    renderHome()
+    const panel = (await screen.findByRole('heading', { name: 'Meine Zuteilungen' })).closest('section')!
+    expect(within(panel).getByText('13:00 h übrig')).toBeInTheDocument()
+    const plans = within(panel).getByRole('list', { name: 'Meine Hilfepläne in Nord' })
+    expect(within(plans).getByText('12:00 h pro Woche')).toBeInTheDocument()
+    expect(within(plans).getByText('10:00 h genehmigt')).toBeInTheDocument()
+    expect(within(plans).getByRole('link', { name: 'Becker, Anna' })).toHaveAttribute('href', '/clients/1')
+    expect(within(plans).getByRole('link', { name: /^Hilfeplan 01\.01\.2026/ })).toHaveAttribute('href', '/assistance_plans/5')
+  })
+
+  it('sortiert laufende Hilfepläne nach oben und kommende darunter', async () => {
+    const base = mine(false)
+    myAllocations = [{ ...base, plans: [{ ...base.plans[0], assistancePlanId: 6, clientLastname: 'Anders', phase: 'UPCOMING' }, base.plans[0]] }]
+    renderHome()
+    const plans = await screen.findByRole('list', { name: 'Meine Hilfepläne in Nord' })
+    expect(within(plans).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Becker'), expect.stringContaining('Anders')])
+  })
+
+  it('zeigt ohne Faktor die genehmigten Stunden und bleibt ohne Zuteilung leer', async () => {
+    myAllocations = [mine(false)]
+    renderHome()
+    const panel = (await screen.findByRole('heading', { name: 'Meine Zuteilungen' })).closest('section')!
+    expect(within(panel).getByText('10:00 h pro Woche')).toBeInTheDocument()
+  })
+
+  it('lässt das Panel ohne Zuteilung und Kontingent weg', async () => {
+    renderHome()
+    await screen.findByRole('heading', { name: 'Guten Tag, Erika' })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Meine Zuteilungen' })).not.toBeInTheDocument())
   })
 })
 

@@ -168,6 +168,13 @@ class ContingentService(
 
     @InternalEntityApi
     @Transactional(readOnly = true)
+    fun getAllEntitiesByInstitutionId(institutionId: Long, includeArchivedEmployees: Boolean = false): List<Contingent> {
+        return contingentRepository.findAllByInstitutionId(institutionId)
+            .filter { includeArchivedEmployees || !(it.employee?.archived ?: true) }
+    }
+
+    @InternalEntityApi
+    @Transactional(readOnly = true)
     fun getAllEntitiesByInstitutionAndYear(institutionId: Long, year: Int): List<Contingent> {
         return contingentRepository.findByInstitutionIdAndStartAndEnd(
             institutionId,

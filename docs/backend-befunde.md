@@ -94,3 +94,17 @@ nicht löschen, sondern Status auf „erledigt“ setzen (mit Commit/Datum). Sta
 - **Fundstelle:** `ContingentController.getAll` und `getById` (`GET /api/contingents`, `GET /api/contingents/{id}`).
 - **Beobachtung:** Beide Endpunkte prüften keine Rolle; jede angemeldete Person sah Wochenstunden aller Mitarbeitenden. v2 nutzt sie nicht, Angular ruft `getAll` nur beim Start (Ergebnis wird nicht gelesen).
 - **Umsetzung:** `getAll` liefert gefiltert (Admin alle, sonst eigene und die der geleiteten Bereiche, kein 403, damit Angular unverändert bleibt); `getById` antwortet 403, wenn die Person weder Admin noch Leitung des Bereichs noch die betroffene Person ist. Tests ergänzt, `clean build` grün.
+
+### B14 Hessische Feiertage: Allerheiligen enthalten, Fronleichnam fehlt · erledigt (2026-12-16) · 2026-12-16 · common/time (`DateService`)
+- **Fundstelle:** `DateService.getHesseHolidays` (genutzt von `isWorkday` und `calculateWorkdaysInHesseBetween`).
+- **Beobachtung:** Die Liste enthält Allerheiligen (1. November), der in Hessen kein Feiertag ist, und lässt Fronleichnam (Ostersonntag + 60 Tage) aus, der in Hessen gilt. Übrige Feiertage stimmen.
+- **Risiko:** Arbeitstage, Kontingent-Soll, Auslastung und der Planungsfaktor der Zuteilungen weichen ab (2026: 254 statt 253 Arbeitstage; in Jahren, in denen der 1. November auf einen Werktag fällt, in die andere Richtung). Auswertungen und Soll-Ist-Vergleiche sind um einen Tag je Fehlfall verschoben.
+- **Vorschlag:** Allerheiligen entfernen, Fronleichnam ergänzen, Test je Jahr mit festen Soll-Arbeitstagen (z. B. 2026 = 253). Vorher klären, ob bereits abgerechnete oder berichtete Zeiträume betroffen sind (Auswirkung auf historische Nachvollziehbarkeit). Nur auf ausdrücklichen Auftrag; Backend-`clean build`.
+- **Umsetzung (2026-12-16):** Allerheiligen entfernt, Fronleichnam ergänzt; `DateServiceTest` prüft die Arbeitstage 2026 = 253 und 2027 = 255 sowie beide Feiertage. Clean-Build grün.
+
+### B15 Arbeitstage je Jahr: Feiertage des Startjahres statt des gezählten Jahres · erledigt (2026-12-16) · 2026-12-16 · common/time (`DateService`)
+- **Fundstelle:** `DateService.calculateWorkdaysInHesseBetween(startDate, endDate, year)` (genutzt von `ContingentCalculationService.calculateContingentHoursBy`).
+- **Beobachtung:** Die Feiertage kamen aus `startDate.year`, gezählt wurde aber ab dem 1. Januar von `year`; lag der Kontingent-Beginn in einem früheren Jahr, wurden die Feiertage des falschen Jahres abgezogen (bewegliche Feiertage an anderen Tagen). Ein Ende nach `year` wurde nicht auf das Jahr begrenzt.
+- **Risiko:** Jahressumme der Kontingentstunden (Gesamtwert, Index 0) wich um bis zu einige Tage von der Summe der Monatswerte ab.
+- **Umsetzung (2026-12-16):** Feiertage des Jahres `year`, Ende auf den 31.12. von `year` begrenzt; zwei Tests in `DateServiceTest`. Clean-Build grün.
+

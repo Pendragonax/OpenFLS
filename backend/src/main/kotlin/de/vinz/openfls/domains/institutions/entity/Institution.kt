@@ -56,7 +56,25 @@ class Institution(
                 mappedBy = "institution",
                 cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH, CascadeType.DETACH],
                 fetch = FetchType.LAZY)
-        var services: MutableSet<Service> = mutableSetOf()
+        var services: MutableSet<Service> = mutableSetOf(),
+
+        /** Zuteilungen (Hilfeplan-Anteile je Mitarbeiter:in) für diesen Bereich verwenden. */
+        @Column(name = "allocation_enabled", nullable = false)
+        var allocationEnabled: Boolean = true,
+
+        /** Zu planende Stunden mit Abwesenheitsfaktor rechnen (sonst nur genehmigte Stunden). */
+        @Column(name = "allocation_factor_enabled", nullable = false)
+        var allocationFactorEnabled: Boolean = true,
+
+        @Column(name = "allocation_planned_vacation_days", nullable = false)
+        var allocationPlannedVacationDays: Int = 30,
+
+        @Column(name = "allocation_planned_sick_days", nullable = false)
+        var allocationPlannedSickDays: Int = 15,
+
+        /** Differenz zwischen Kontingent und Zuteilung in Wochenminuten, ab der sie als „übrig“ bzw. „überschritten“ gilt. */
+        @Column(name = "allocation_threshold_minutes", nullable = false)
+        var allocationThresholdMinutes: Int = 30
 ) {
         override fun equals(other: Any?): Boolean {
                 if (this === other) return true

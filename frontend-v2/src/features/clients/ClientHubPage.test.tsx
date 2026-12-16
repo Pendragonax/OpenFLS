@@ -53,6 +53,7 @@ beforeEach(() => {
   server.use(
     http.get('*/api/user', () => HttpResponse.json({ id: 5, firstName: 'Erika', lastName: 'Muster', access: { role: 3 }, permissions: [] })),
     http.get('*/api/client_dashboards/client/:id', () => HttpResponse.json(current)),
+    http.get('*/api/allocations/client/:id', () => new HttpResponse('x', { status: 403 })),
     http.post('*/api/client_dashboards/favorites/client/:id', () => {
       favoriteCalls.push('POST')
       return new HttpResponse(null, { status: 200 })

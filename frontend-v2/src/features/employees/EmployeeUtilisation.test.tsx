@@ -100,7 +100,7 @@ beforeEach(() => {
 describe('Mitarbeitende: Auslastung je aktivem Kontingent', () => {
   it('zeigt je aktivem Kontingent den Bereich, Balken für Monat und Jahr und fragt nur diese Person ab', async () => {
     open()
-    const panel = (await screen.findByRole('heading', { name: 'Auslastung' })).closest('section')!
+    const panel = (await screen.findByRole('heading', { name: 'Auslastung (geleistet)' })).closest('section')!
     expect(await within(panel).findByRole('heading', { name: 'Nord' })).toBeInTheDocument()
     expect(within(panel).queryByRole('heading', { name: 'Süd' })).not.toBeInTheDocument()
     expect(await within(panel).findByText(`Jahr ${thisYear}`)).toBeInTheDocument()
@@ -146,7 +146,7 @@ describe('Mitarbeitende: Auslastung je aktivem Kontingent', () => {
     evaluationStatus = 404
     open()
     expect(await screen.findByText(`Für ${thisYear} ist in diesem Bereich kein Kontingent hinterlegt.`)).toBeInTheDocument()
-    const panel = screen.getByRole('heading', { name: 'Auslastung' }).closest('section')!
+    const panel = screen.getByRole('heading', { name: 'Auslastung (geleistet)' }).closest('section')!
     expect(within(panel).queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -156,7 +156,7 @@ describe('Mitarbeitende: Auslastung je aktivem Kontingent', () => {
     open()
     await screen.findByRole('heading', { name: 'Max Muster' })
     await screen.findByRole('heading', { name: 'Kontingente (2)' })
-    expect(screen.queryByRole('heading', { name: 'Auslastung' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Auslastung (geleistet)' })).not.toBeInTheDocument()
     expect(evaluationCalls).toEqual([])
   })
 
@@ -172,7 +172,7 @@ describe('Mitarbeitende: Auslastung je aktivem Kontingent', () => {
     archived = true
     open()
     await screen.findByRole('heading', { name: 'Max Muster' })
-    expect(screen.queryByRole('heading', { name: 'Auslastung' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Auslastung (geleistet)' })).not.toBeInTheDocument()
     expect(evaluationCalls).toEqual([])
   })
 })

@@ -174,6 +174,34 @@ interface AssistancePlanPreviewRepository : Repository<AssistancePlan, Long> {
 
     @Query(
         """
+        SELECT ap.id as id,
+               c.id as clientId,
+               i.id as institutionId,
+               s.id as sponsorId,
+               c.firstName as clientFirstname,
+               c.lastName as clientLastname,
+               c.archived as clientArchived,
+               i.name as institutionName,
+               s.name as sponsorName,
+               ap.hourMode as hourMode,
+               hc.weeklyMinutesFrom as hourCorridorWeeklyMinutesFrom,
+               hc.weeklyMinutesTill as hourCorridorWeeklyMinutesTill,
+               ap.start as start,
+               ap.end as end
+        FROM AssistancePlan ap
+        JOIN ap.client c
+        JOIN ap.institution i
+        JOIN ap.sponsor s
+        LEFT JOIN ap.hourCorridor hc
+        WHERE ap.id in :assistancePlanIds
+        """
+    )
+    fun findPreviewProjectionsByIds(
+        @Param("assistancePlanIds") assistancePlanIds: List<Long>
+    ): List<AssistancePlanPreviewProjection>
+
+    @Query(
+        """
         SELECT aph.assistancePlan.id as assistancePlanId,
                aph.weeklyMinutes as weeklyMinutes
         FROM AssistancePlanHour aph

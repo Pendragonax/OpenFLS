@@ -26,6 +26,14 @@ export const codeMessages: Record<string, string> = {
   'password.weak': 'Das neue Passwort erfüllt die Regeln nicht.',
   'contingent.overlap': 'Für diese Person gibt es in diesem Bereich schon ein Kontingent, das sich mit dem Zeitraum überschneidet.',
   'employee.archived': 'Archivierte Mitarbeitende können nicht geändert werden. Bitte zuerst reaktivieren.',
+  'allocation.sum': 'Die Anteile müssen zusammen genau 100 % ergeben.',
+  'allocation.date': 'Der Beginn „Gültig ab“ muss im Zeitraum des Hilfeplans liegen.',
+  'allocation.percent': 'Jeder Anteil muss zwischen 1 und 100 % liegen.',
+  'allocation.duplicate_employee': 'Eine Person darf nur einmal vorkommen.',
+  'allocation.employee': 'Mindestens eine Person ist archiviert oder hat in diesem Bereich kein gültiges Kontingent.',
+  'allocation.plan_not_editable': 'Der Hilfeplan ist beendet oder die Klient:in archiviert. Zuteilungen sind nicht mehr änderbar.',
+  'allocation.disabled': 'Zuteilungen sind für diesen Bereich ausgeschaltet.',
+  'allocation.absence_days': 'Urlaubs- und Krankheitstage müssen zusammen unter den Arbeitstagen des Jahres liegen.',
   'delete.in_use': 'Löschen nicht möglich: Es sind noch Daten damit verknüpft.',
 }
 
