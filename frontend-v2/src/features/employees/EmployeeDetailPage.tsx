@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/page-header'
 import { EmptyState, QueryBoundary } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { EmployeeAllocationPanel } from '@/features/allocations/EmployeeAllocationPanel'
 import { Panel } from '@/features/clients/OverviewCards'
 import { WeekPanel } from '@/features/hours/WeekPanel'
 import { useInstitutions } from '@/features/institutions/api'
@@ -63,6 +64,7 @@ function Detail({ employee }: { employee: Employee }) {
           <div className="min-w-0 space-y-6">
             {!employee.archived && <WeekPanel employeeId={employee.id} />}
             <Contingents employee={employee} />
+            {!employee.archived && <EmployeeAllocationPanel employeeId={employee.id} />}
             {!employee.archived && <Utilisation employee={employee} />}
           </div>
         )}

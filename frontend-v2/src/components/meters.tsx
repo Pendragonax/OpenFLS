@@ -41,11 +41,13 @@ type SollMeterProps = {
   format?: (hours: number) => string
   /** Ohne Wert-/Status-Zeile: Zahl und Status stehen dann im umgebenden Layout. */
   bare?: boolean
+  /** Beschriftung der Marke (Standard „Soll heute“), z. B. „Kontingent“. */
+  expectedLabel?: string
   className?: string
 }
 
 /** Balken fuer eine feste Bewilligung: Ist gegen bewilligt, mit optionaler Soll-Marke. */
-export function SollMeter({ value, approved, expected, status, label, format = formatHours, bare, className }: SollMeterProps) {
+export function SollMeter({ value, approved, expected, status, label, format = formatHours, bare, expectedLabel = 'Soll heute', className }: SollMeterProps) {
   const s = meterStatus[status]
   return (
     <div className={cn('space-y-1.5', className)}>
@@ -70,13 +72,13 @@ export function SollMeter({ value, approved, expected, status, label, format = f
         {expected !== undefined && (
           <span
             data-testid="soll-mark"
-            title={`Soll heute: ${format(expected)}`}
+            title={`${expectedLabel}: ${format(expected)}`}
             className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
             style={{ left: `${pct(expected, approved)}%` }}
           />
         )}
       </div>
-      {!bare && expected !== undefined && <div className="text-xs text-muted-foreground">Soll heute: {format(expected)}</div>}
+      {!bare && expected !== undefined && <div className="text-xs text-muted-foreground">{expectedLabel}: {format(expected)}</div>}
     </div>
   )
 }

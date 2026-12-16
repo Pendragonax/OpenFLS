@@ -171,11 +171,13 @@ class DateService {
 
         fun calculateWorkdaysInHesseBetween(startDate: LocalDate, endDate: LocalDate?, year: Int): Int {
             var workdays = 0
-            val holidays = getHesseHolidays(startDate.year)
+            // Gezählt wird nur innerhalb des Jahres `year`; die Feiertage sind daher immer die dieses Jahres.
+            val holidays = getHesseHolidays(year)
 
             val startYear = LocalDate.of(year, 1, 1)
+            val endYear = LocalDate.of(year, 12, 31)
             val startReal = if (startDate < startYear) startYear else startDate
-            val endReal = endDate ?: LocalDate.of(year, 12, 31)
+            val endReal = if (endDate == null || endDate > endYear) endYear else endDate
 
             // Alle Tage zwischen startDate und endDate durchlaufen
             var currentDate = startReal
@@ -213,7 +215,7 @@ class DateService {
                 LocalDate.of(year, Month.OCTOBER, 3),   // Tag der Deutschen Einheit
                 easterSunday.plusDays(39),     // Christi Himmelfahrt
                 easterSunday.plusDays(50),     // Pfingstmontag
-                LocalDate.of(year, Month.NOVEMBER, 1),  // Allerheiligen
+                easterSunday.plusDays(60),     // Fronleichnam
                 LocalDate.of(year, Month.DECEMBER, 25), // 1. Weihnachtsfeiertag
                 LocalDate.of(year, Month.DECEMBER, 26)  // 2. Weihnachtsfeiertag
             )

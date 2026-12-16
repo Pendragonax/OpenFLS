@@ -2,6 +2,7 @@ import { Archive, Plus, Star } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { errorMessage } from '@/api/errors'
+import { ClientAllocationPanel } from '@/features/allocations/ClientAllocationPanel'
 import { useCurrentUser } from '@/auth/useCurrentUser'
 import { PageHeader } from '@/components/page-header'
 import { clientsCrumb, fullName } from '@/app/trails'
@@ -38,9 +39,12 @@ export function ClientHubPage() {
                   <PlanCard key={dashboard.clientId} dashboard={dashboard} />
                 </div>
                 <div className="order-4 empty:hidden">
-                  <WeeklyOverviewCard dashboard={dashboard} />
+                  <ClientAllocationPanel clientId={dashboard.clientId} />
                 </div>
                 <div className="order-5 empty:hidden">
+                  <WeeklyOverviewCard dashboard={dashboard} />
+                </div>
+                <div className="order-6 empty:hidden">
                   <ServicesCard dashboard={dashboard} ownId={user?.id} />
                 </div>
               </div>

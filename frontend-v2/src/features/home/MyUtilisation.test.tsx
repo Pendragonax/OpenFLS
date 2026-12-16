@@ -48,7 +48,7 @@ const open = () => renderRoute([{ path: '/utilisation', element: <MyUtilisationP
 describe('Meine Auslastung', () => {
   it('zeigt die eigene Auslastung je aktivem Kontingent', async () => {
     open()
-    const panel = (await screen.findByRole('heading', { name: 'Auslastung' })).closest('section')!
+    const panel = (await screen.findByRole('heading', { name: 'Auslastung (geleistet)' })).closest('section')!
     expect(await within(panel).findByRole('heading', { name: 'Nord' })).toBeInTheDocument()
     expect(evaluationCalls).toEqual([`1/7/${thisYear}`])
   })

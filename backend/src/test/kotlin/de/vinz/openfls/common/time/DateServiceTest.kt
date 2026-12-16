@@ -236,4 +236,39 @@ class DateServiceTest {
         // Then
         assertThat(numberOfDays).isEqualTo(31);
     }
+
+    @ParameterizedTest
+    @CsvSource("2026,253", "2027,255")
+    fun calculateWorkdaysInHesseBetween_fullYear_countsHessianHolidays(year: Int, expected: Int) {
+        val workdays = DateService.calculateWorkdaysInHesseBetween(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31), year)
+
+        assertThat(workdays).isEqualTo(expected)
+    }
+
+    @Test
+    fun isWorkday_corpusChristiIsHolidayInHesse() {
+        // Ostern 2026: 5. April, Fronleichnam 60 Tage später
+        assertThat(DateService.isWorkday(LocalDate.of(2026, 6, 4))).isFalse()
+    }
+
+    @Test
+    fun isWorkday_allSaintsDayIsNoHolidayInHesse() {
+        // 1. November 2027 ist ein Montag
+        assertThat(DateService.isWorkday(LocalDate.of(2027, 11, 1))).isTrue()
+    }
+
+    @Test
+    fun calculateWorkdaysInHesseBetween_startInEarlierYear_usesHolidaysOfTheCountedYear() {
+        // Beginn 2025, gezählt wird 2026: Karfreitag, Ostermontag usw. gelten für 2026, nicht für 2025
+        val workdays = DateService.calculateWorkdaysInHesseBetween(LocalDate.of(2025, 3, 1), null, 2026)
+
+        assertThat(workdays).isEqualTo(253)
+    }
+
+    @Test
+    fun calculateWorkdaysInHesseBetween_endInLaterYear_isLimitedToTheCountedYear() {
+        val workdays = DateService.calculateWorkdaysInHesseBetween(LocalDate.of(2026, 1, 1), LocalDate.of(2027, 6, 30), 2026)
+
+        assertThat(workdays).isEqualTo(253)
+    }
 }

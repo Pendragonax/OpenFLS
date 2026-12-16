@@ -23,6 +23,8 @@ import de.vinz.openfls.domains.employees.service.UnprofessionalService
 import de.vinz.openfls.domains.sponsors.service.SponsorService
 import de.vinz.openfls.testsupport.TestBeans
 import org.assertj.core.api.Assertions.assertThat
+import de.vinz.openfls.domains.institutions.dto.InstitutionAllocationSettingsUpdateRequest
+import de.vinz.openfls.domains.institutions.dto.InstitutionAllocationSettingsUpdateResult
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
@@ -269,5 +271,65 @@ class InstitutionServiceDataJpaTest {
                 permissions = employeeIds.map { InstitutionPermissionRequest(employeeId = it, readEntries = true) }
             )
         )
+    }
+
+    @Test
+    fun getAllocationSettingsById_newInstitution_hasDefaults() {
+        val institution = institutionRepository.save(Institution(name = "Inst"))
+        entityManager.flush()
+        entityManager.clear()
+
+        val settings = institutionService.getAllocationSettingsById(institution.id!!)!!
+
+        assertThat(settings.enabled).isTrue()
+        assertThat(settings.factorEnabled).isTrue()
+        assertThat(settings.plannedVacationDays).isEqualTo(30)
+        assertThat(settings.plannedSickDays).isEqualTo(15)
+        assertThat(settings.thresholdMinutes).isEqualTo(30)
+    }
+
+    @Test
+    fun getAllocationSettingsById_unknownInstitution_returnsNull() {
+        assertThat(institutionService.getAllocationSettingsById(9999)).isNull()
+    }
+
+    @Test
+    fun updateAllocationSettings_persistsAllValues() {
+        val institution = institutionRepository.save(Institution(name = "Inst"))
+
+        val result = institutionService.updateAllocationSettings(
+            institution.id!!,
+            InstitutionAllocationSettingsUpdateRequest(
+                enabled = false, factorEnabled = false, plannedVacationDays = 28, plannedSickDays = 10, thresholdMinutes = 45
+            )
+        )
+
+        assertThat(result).isInstanceOf(InstitutionAllocationSettingsUpdateResult.Success::class.java)
+        entityManager.flush()
+        entityManager.clear()
+        val saved = institutionRepository.findById(institution.id!!).get()
+        assertThat(saved.allocationEnabled).isFalse()
+        assertThat(saved.allocationFactorEnabled).isFalse()
+        assertThat(saved.allocationPlannedVacationDays).isEqualTo(28)
+        assertThat(saved.allocationPlannedSickDays).isEqualTo(10)
+        assertThat(saved.allocationThresholdMinutes).isEqualTo(45)
+    }
+
+    @Test
+    fun updateAllocationSettings_absenceDaysNotBelowWorkdays_isRejectedAndKeepsValues() {
+        val institution = institutionRepository.save(Institution(name = "Inst"))
+
+        val result = institutionService.updateAllocationSettings(
+            institution.id!!, InstitutionAllocationSettingsUpdateRequest(plannedVacationDays = 200, plannedSickDays = 100)
+        )
+
+        assertThat(result).isInstanceOf(InstitutionAllocationSettingsUpdateResult.TooManyAbsenceDays::class.java)
+        assertThat(institutionRepository.findById(institution.id!!).get().allocationPlannedVacationDays).isEqualTo(30)
+    }
+
+    @Test
+    fun updateAllocationSettings_unknownInstitution_returnsNotFound() {
+        assertThat(institutionService.updateAllocationSettings(9999, InstitutionAllocationSettingsUpdateRequest()))
+            .isEqualTo(InstitutionAllocationSettingsUpdateResult.NotFound)
     }
 }

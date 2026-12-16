@@ -5,6 +5,7 @@ import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanEndWarning
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanExistingResponse
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanHoursStatus
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPhase
+import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanWeeklyBasisDto
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanSettingsResponse
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPreviewListResult
 import de.vinz.openfls.domains.assistancePlans.dto.AssistancePlanPeriodDto
@@ -113,6 +114,55 @@ class AssistancePlanPreviewService(
                     clientArchived = projection.clientArchived
                 )
             }
+    }
+
+    /** Wochenstunden-Basis aller Hilfepläne eines Bereichs, ohne Rechteprüfung (nur für Services der Zuteilungen). */
+    @Transactional(readOnly = true)
+    fun getWeeklyBasesByInstitutionId(institutionId: Long): List<AssistancePlanWeeklyBasisDto> =
+        toWeeklyBases(assistancePlanPreviewRepository.findPreviewProjectionsByInstitutionId(institutionId))
+
+    /** Wie [getWeeklyBasesByInstitutionId], für alle Hilfepläne einer Klient:in. */
+    @Transactional(readOnly = true)
+    fun getWeeklyBasesByClientId(clientId: Long): List<AssistancePlanWeeklyBasisDto> =
+        toWeeklyBases(assistancePlanPreviewRepository.findPreviewProjectionsByClientId(clientId))
+
+    /** Wie [getWeeklyBasesByInstitutionId], für eine Auswahl von Hilfeplänen. */
+    @Transactional(readOnly = true)
+    fun getWeeklyBasesByAssistancePlanIds(assistancePlanIds: List<Long>): List<AssistancePlanWeeklyBasisDto> {
+        if (assistancePlanIds.isEmpty()) return emptyList()
+        return toWeeklyBases(assistancePlanPreviewRepository.findPreviewProjectionsByIds(assistancePlanIds))
+    }
+
+    private fun toWeeklyBases(previews: List<AssistancePlanPreviewProjection>): List<AssistancePlanWeeklyBasisDto> {
+        if (previews.isEmpty()) return emptyList()
+        val assistancePlanIds = previews.map { it.id }
+        val weeklyMinutesById = getWeeklyApprovedMinutesByAssistancePlanId(
+            assistancePlanIds,
+            assistancePlanPreviewRepository.findWeeklyMinutesFromAssistancePlanHoursByAssistancePlanIds(assistancePlanIds),
+            assistancePlanPreviewRepository.findWeeklyMinutesFromGoalHoursByAssistancePlanIds(assistancePlanIds)
+        )
+        return previews.map { projection ->
+            val weeklyMinutes = if (projection.hourMode == AssistancePlanHourMode.CORRIDOR) {
+                val from = projection.hourCorridorWeeklyMinutesFrom ?: 0
+                val till = projection.hourCorridorWeeklyMinutesTill ?: from
+                Math.round((from + till) / 2.0).toInt()
+            } else {
+                Math.round(weeklyMinutesById[projection.id] ?: 0.0).toInt()
+            }
+            AssistancePlanWeeklyBasisDto(
+                assistancePlanId = projection.id,
+                clientId = projection.clientId,
+                clientFirstname = projection.clientFirstname,
+                clientLastname = projection.clientLastname,
+                clientArchived = projection.clientArchived,
+                institutionId = projection.institutionId,
+                institutionName = projection.institutionName,
+                start = projection.start,
+                end = projection.end,
+                hourMode = projection.hourMode,
+                weeklyMinutes = weeklyMinutes
+            )
+        }
     }
 
     private fun createPreviewsWithFavorites(

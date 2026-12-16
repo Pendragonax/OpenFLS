@@ -90,6 +90,8 @@ function mockApi() {
   server.use(
     http.get('*/api/user', () => HttpResponse.json({ id: 5, firstName: 'U', lastName: 'V', access: { role: accessRole }, permissions: [] })),
     http.get('*/api/institutions', () => HttpResponse.json(store)),
+    // Zuteilungen sind im Hub-Test ausgeschaltet; das Panel bleibt dann leer.
+    http.get('*/api/allocations/institution/:id', () => HttpResponse.json({ code: 'allocation.disabled', message: 'x' }, { status: 409 })),
     http.post('*/api/institutions', async ({ request }) => {
       const body = (await request.json()) as Omit<Institution, 'id'>
       requests.push({ method: 'POST', url: request.url, body })
@@ -253,6 +255,7 @@ describe('Bereiche: Hub', () => {
     expect(screen.getByText('Seit 20 Tagen keine Leistung')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^Becker, Anna.*Plan endet/ })).toHaveAttribute('href', '/clients/1')
     expect(screen.getByRole('link', { name: 'Alle Hilfepläne' })).toHaveAttribute('href', '/institutions/1/plans')
+    expect(screen.getByRole('link', { name: 'Einstellungen' })).toHaveAttribute('href', '/institutions/1/settings')
     const links = screen.getAllByRole('link', { name: 'Bearbeiten' }).map((a) => a.getAttribute('href'))
     expect(links).toEqual(expect.arrayContaining(['/institutions/1/permissions', '/institutions/1/edit']))
     const master = screen.getByRole('heading', { name: 'Stammdaten' }).closest('section')!
@@ -283,7 +286,7 @@ describe('Bereiche: Hub', () => {
 
   it('zeigt die Auslastung als h:mm je Mitarbeiter:in, ohne Personen ohne Kontingent', async () => {
     open('/institutions/1')
-    const panel = (await screen.findByRole('heading', { name: 'Auslastung des Teams' })).closest('section')!
+    const panel = (await screen.findByRole('heading', { name: 'Auslastung (geleistet)' })).closest('section')!
     expect(within(panel).getByText('Muster, Max')).toBeInTheDocument()
     expect(within(panel).queryByText('Alt, Eva')).not.toBeInTheDocument()
     expect(within(panel).getByText('5:30 h')).toBeInTheDocument()

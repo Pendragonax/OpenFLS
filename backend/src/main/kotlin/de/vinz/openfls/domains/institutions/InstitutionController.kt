@@ -2,6 +2,8 @@ package de.vinz.openfls.domains.institutions
 
 import de.vinz.openfls.domains.institutions.service.InstitutionDeletionService
 import de.vinz.openfls.common.web.DeleteConflictResponse
+import de.vinz.openfls.domains.institutions.dto.InstitutionAllocationSettingsUpdateRequest
+import de.vinz.openfls.domains.institutions.dto.InstitutionAllocationSettingsUpdateResult
 import de.vinz.openfls.domains.institutions.dto.InstitutionCreateRequest
 import de.vinz.openfls.domains.institutions.dto.InstitutionDeleteResult
 import de.vinz.openfls.domains.institutions.dto.InstitutionUpdateRequest
@@ -127,6 +129,53 @@ class InstitutionController(
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
         } finally {
             performanceLoggingService.logPerformance("getById", startMs, logger)
+        }
+    }
+
+    @GetMapping("{id}/allocation_settings")
+    fun getAllocationSettings(@PathVariable id: Long): Any {
+        // performance
+        val startMs = System.currentTimeMillis()
+
+        if (!accessService.isLeader(id))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("no permission to read the allocation settings")
+
+        return try {
+            val settings = institutionService.getAllocationSettingsById(id) ?: return institutionNotFound()
+            ResponseEntity.ok(settings)
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getAllocationSettings", startMs, logger)
+        }
+    }
+
+    @PutMapping("{id}/allocation_settings")
+    fun updateAllocationSettings(
+        @PathVariable id: Long,
+        @Valid @RequestBody request: InstitutionAllocationSettingsUpdateRequest
+    ): Any {
+        // performance
+        val startMs = System.currentTimeMillis()
+
+        if (!accessService.isLeader(id))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("no permission to change the allocation settings")
+
+        return try {
+            when (val result = institutionService.updateAllocationSettings(id, request)) {
+                is InstitutionAllocationSettingsUpdateResult.Success -> ResponseEntity.ok(result.settings)
+                InstitutionAllocationSettingsUpdateResult.NotFound -> institutionNotFound()
+                is InstitutionAllocationSettingsUpdateResult.TooManyAbsenceDays -> ResponseEntity.badRequest().body(
+                    mapOf(
+                        "code" to "allocation.absence_days",
+                        "message" to "planned vacation and sick days must be below the ${result.workdays} workdays of the year"
+                    )
+                )
+            }
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("updateAllocationSettings", startMs, logger)
         }
     }
 

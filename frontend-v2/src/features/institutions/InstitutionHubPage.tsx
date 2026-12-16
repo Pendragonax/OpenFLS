@@ -1,3 +1,4 @@
+import { Settings } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '@/api/errors'
 import { institutionsCrumb } from '@/app/trails'
@@ -10,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { WeeklyOverviewPanel } from '@/features/clients/WeeklyOverviewCard'
 import { useInstitutionDashboard, useInstitutions, type Institution } from './api'
 import { pageWidth } from '@/lib/layout'
+import { AllocationEmployeesPanel, AllocationHubPanel } from '@/features/allocations/AllocationHubPanel'
 import { MasterDataPanel } from './InstitutionMasterDataPanel'
 import { AttentionPanel } from './InstitutionAttentionPanel'
 import { PlansPanel } from './InstitutionPlansPanel'
@@ -55,7 +57,20 @@ function Hub({ institution }: { institution: Institution }) {
   const denied = query.error instanceof ApiError && query.error.status === 403
   return (
     <>
-      <PageHeader trail={[institutionsCrumb]} current={institution.name} title={institution.name} />
+      <PageHeader
+        trail={[institutionsCrumb]}
+        current={institution.name}
+        title={institution.name}
+        actions={
+          !denied && (
+            <Button asChild variant="outline" className="bg-card">
+              <Link to="settings">
+                <Settings aria-hidden /> Einstellungen
+              </Link>
+            </Button>
+          )
+        }
+      />
       {denied ? (
         <EmptyState
           title="Kein Zugriff auf diesen Bereich"
@@ -74,6 +89,8 @@ function Hub({ institution }: { institution: Institution }) {
                 <div className="space-y-6">
                   <AttentionPanel dashboard={dashboard} />
                   <PlansPanel dashboard={dashboard} />
+                  <AllocationHubPanel institutionId={institution.id} />
+                  <AllocationEmployeesPanel institutionId={institution.id} />
                   <UtilisationPanel dashboard={dashboard} />
                   <WeeklyOverviewPanel weeks={dashboard.weeklyMinutes} target={weeklyTargetOf(dashboard.approvedHoursPerWeek)} />
                   <LatestServicesPanel dashboard={dashboard} />

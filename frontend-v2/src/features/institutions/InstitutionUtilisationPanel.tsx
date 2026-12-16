@@ -15,7 +15,7 @@ export function UtilisationPanel({ dashboard }: { dashboard: InstitutionDashboar
   const link = usePanelLink('contingents', 'Alle Kontingente')
   const rows = dashboard.contingents.filter((r) => r.contingentHoursYear > 0 || r.executedHoursYear > 0)
   return (
-    <Panel title="Auslastung des Teams" action={link.action} flush>
+    <Panel title="Auslastung (geleistet)" action={link.action} flush>
       {rows.length === 0 ? (
         <p className="p-4 text-sm text-muted-foreground">Für {dashboard.year} ist kein Kontingent hinterlegt.</p>
       ) : (
