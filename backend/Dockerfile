@@ -60,7 +60,11 @@ COPY --chown=${UID}:${GID} --from=frontend-build /frontend/dist /workspace/front
 COPY --chown=${UID}:${GID} --from=frontend-v2-build /out /workspace/frontend-v2/dist
 WORKDIR /workspace/backend
 USER ${UID}:${GID}
-# Jar bauen (JWT-Keys werden zur Laufzeit via Compose-Secrets injiziert)
+# Wegwerf-Schlüssel nur für die Tests (Test-Klassenpfad, landen nicht im Jar).
+# Die echten JWT-Keys werden zur Laufzeit via Compose-Secrets injiziert.
+RUN openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out src/test/resources/private.key \
+ && openssl pkey -in src/test/resources/private.key -pubout -out src/test/resources/public.key
+# Jar bauen
 RUN ./gradlew --no-daemon clean build
 
 # Stage 3: Prod
