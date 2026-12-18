@@ -1,6 +1,7 @@
 package de.vinz.openfls.common.web
 
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.CacheControl
 import org.springframework.core.io.Resource
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.method.HandlerTypePredicate
@@ -8,6 +9,7 @@ import org.springframework.web.servlet.config.annotation.PathMatchConfigurer
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 import org.springframework.web.servlet.resource.PathResourceResolver
+import java.util.concurrent.TimeUnit
 
 /**
  * Legt die REST-API unter `/api` und liefert das gebaute Angular-Frontend als
@@ -22,9 +24,20 @@ class WebConfiguration : WebMvcConfigurer {
         configurer.addPathPrefix(API_PREFIX, HandlerTypePredicate.forAnnotation(RestController::class.java))
     }
 
+    /**
+     * Cache-Header fuer die PWA (siehe docs/frontend.md): Gehashte Vite-Assets unter `/v2/assets/`
+     * sind unveraenderlich. Alles andere (index.html, `sw.js`, Manifest, Angular) wird bei jedem
+     * Aufruf revalidiert (ETag/Last-Modified), damit nach einem Update keine alte Version haengt.
+     */
     override fun addResourceHandlers(registry: ResourceHandlerRegistry) {
+        registry.addResourceHandler("/v2/assets/**")
+            .addResourceLocations("classpath:/static/v2/assets/")
+            .setCacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())
+            .resourceChain(true)
+            .addResolver(PathResourceResolver())
         registry.addResourceHandler("/**")
             .addResourceLocations("classpath:/static/")
+            .setCacheControl(CacheControl.noCache())
             .resourceChain(true)
             .addResolver(SinglePageAppResourceResolver())
     }
