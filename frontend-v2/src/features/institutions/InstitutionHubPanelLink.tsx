@@ -1,3 +1,4 @@
+import { List } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useIsMd } from '@/hooks/useBreakpoint'
@@ -7,14 +8,16 @@ export function usePanelLink(to: string, label: string) {
   const isWide = useIsMd()
   return {
     action: isWide ? (
-      <Button asChild variant="ghost" size="sm">
+      <Button asChild variant="outline" size="sm" className="bg-card">
         <Link to={to}>{label}</Link>
       </Button>
     ) : undefined,
     footer: isWide ? null : (
-      <div className="border-t p-2">
-        <Button asChild variant="ghost" className="h-11 w-full">
-          <Link to={to}>{label}</Link>
+      <div className="border-t p-3">
+        <Button asChild variant="outline" size="sm" className="max-sm:w-full">
+          <Link to={to}>
+            <List aria-hidden /> {label}
+          </Link>
         </Button>
       </div>
     ),

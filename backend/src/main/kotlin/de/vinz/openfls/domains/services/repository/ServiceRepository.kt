@@ -1,6 +1,8 @@
 package de.vinz.openfls.domains.services.repository
 
 import de.vinz.openfls.domains.services.dto.ClientLatestServiceResponse
+import de.vinz.openfls.domains.services.dto.AssistancePlanEmployeeServiceMinutesDto
+import de.vinz.openfls.domains.services.dto.ServicePlanningCalendarDto
 import de.vinz.openfls.domains.services.dto.InstitutionClientLastServiceDto
 import de.vinz.openfls.domains.services.dto.InstitutionEmployeeLastServiceDto
 import de.vinz.openfls.domains.services.dto.InstitutionLatestServiceResponse
@@ -505,4 +507,82 @@ interface ServiceRepository : CrudRepository<Service, Long> {
 
     @Query("SELECT count(s) FROM Service s WHERE s.hourType.id = :hourTypeId")
     fun countByHourTypeId(@Param("hourTypeId") hourTypeId: Long): Long
+
+    @Query(
+        """
+        SELECT new de.vinz.openfls.domains.services.dto.AssistancePlanEmployeeServiceMinutesDto(
+            s.assistancePlan.id, s.employee.id, s.start, s.minutes)
+        FROM Service s
+        WHERE s.assistancePlan.id IN :assistancePlanIds
+        AND s.start >= :from AND s.start < :until
+        """
+    )
+    fun findMinutesWithEmployeeByAssistancePlanIdsAndStartBetween(
+        @Param("assistancePlanIds") assistancePlanIds: List<Long>,
+        @Param("from") from: LocalDateTime,
+        @Param("until") until: LocalDateTime
+    ): List<AssistancePlanEmployeeServiceMinutesDto>
+
+    @Query(
+        """
+        SELECT new de.vinz.openfls.domains.services.dto.ServicePlanningCalendarDto(
+            s.id, s.start, s.end, s.title, c.id, c.firstName, c.lastName, i.id, s.assistancePlan.id, e.id, e.firstname, e.lastname)
+        FROM Service s
+        JOIN s.client c
+        JOIN s.institution i
+        JOIN s.employee e
+        WHERE e.id = :employeeId AND (:isAdmin = true OR e.id = :viewerId OR i.id IN :readableInstitutionIds)
+        AND s.start >= :from AND s.start < :until
+        ORDER BY s.start ASC, s.id ASC
+        """
+    )
+    fun findPlanningCalendarByEmployeeId(
+        @Param("employeeId") employeeId: Long,
+        @Param("viewerId") viewerId: Long,
+        @Param("readableInstitutionIds") readableInstitutionIds: List<Long>,
+        @Param("isAdmin") isAdmin: Boolean,
+        @Param("from") from: LocalDateTime,
+        @Param("until") until: LocalDateTime
+    ): List<ServicePlanningCalendarDto>
+
+    @Query(
+        """
+        SELECT new de.vinz.openfls.domains.services.dto.ServicePlanningCalendarDto(
+            s.id, s.start, s.end, s.title, c.id, c.firstName, c.lastName, i.id, s.assistancePlan.id, e.id, e.firstname, e.lastname)
+        FROM Service s
+        JOIN s.client c
+        JOIN s.institution i
+        JOIN s.employee e
+        WHERE c.id = :clientId AND (:isAdmin = true OR e.id = :viewerId OR i.id IN :readableInstitutionIds)
+        AND s.start >= :from AND s.start < :until
+        ORDER BY s.start ASC, s.id ASC
+        """
+    )
+    fun findPlanningCalendarByClientId(
+        @Param("clientId") clientId: Long,
+        @Param("viewerId") viewerId: Long,
+        @Param("readableInstitutionIds") readableInstitutionIds: List<Long>,
+        @Param("isAdmin") isAdmin: Boolean,
+        @Param("from") from: LocalDateTime,
+        @Param("until") until: LocalDateTime
+    ): List<ServicePlanningCalendarDto>
+
+    @Query(
+        """
+        SELECT new de.vinz.openfls.domains.services.dto.ServicePlanningCalendarDto(
+            s.id, s.start, s.end, s.title, c.id, c.firstName, c.lastName, i.id, s.assistancePlan.id, e.id, e.firstname, e.lastname)
+        FROM Service s
+        JOIN s.client c
+        JOIN s.institution i
+        JOIN s.employee e
+        WHERE i.id = :institutionId
+        AND s.start >= :from AND s.start < :until
+        ORDER BY s.start ASC, s.id ASC
+        """
+    )
+    fun findPlanningCalendarByInstitutionId(
+        @Param("institutionId") institutionId: Long,
+        @Param("from") from: LocalDateTime,
+        @Param("until") until: LocalDateTime
+    ): List<ServicePlanningCalendarDto>
 }

@@ -44,7 +44,7 @@ class AllocationEmployeeViewServiceTest {
     )
 
     private fun settings(enabled: Boolean = true, factor: Boolean = false) =
-        InstitutionAllocationSettingsResponse(enabled, factor, 30, 15, 30)
+        InstitutionAllocationSettingsResponse(enabled, factor, 30, 15, 30, 30)
 
     private fun basis(id: Long, institutionId: Long, weekly: Int, end: LocalDate = LocalDate.of(2026, 12, 31), archived: Boolean = false) =
         AssistancePlanWeeklyBasisDto(

@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { List, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { TaskRow } from './TaskRow'
@@ -37,9 +37,11 @@ export function TasksCard({ dashboard }: { dashboard: ClientDashboard }) {
         )}
       </div>
       {/* Fußzeile wie bei „Alle Leistungen“: Trennlinie, Link über die volle Breite. */}
-      <div className="border-t p-2">
-        <Button asChild variant="ghost" className="h-11 w-full">
-          <Link to={`/clients/${dashboard.clientId}/tasks`}>Alle Aufgaben</Link>
+      <div className="border-t p-3">
+        <Button asChild variant="outline" size="sm" className="max-sm:w-full">
+          <Link to={`/clients/${dashboard.clientId}/tasks`}>
+            <List aria-hidden /> Alle Aufgaben
+          </Link>
         </Button>
       </div>
     </Panel>

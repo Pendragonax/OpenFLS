@@ -10,15 +10,21 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Panel } from '@/features/clients/OverviewCards'
 import { useIsMd } from '@/hooks/useBreakpoint'
 import { cn } from '@/lib/utils'
-import { downloadHoursCsv, useGoalTimes, type HoursCsvMetric, type PlanDetail } from './api'
+import { downloadHoursCsv, useGoalTimes, type HoursCsvMetric, type HoursGranularity, type PlanDetail } from './api'
 import { HoursChart } from './HoursChart'
 import { HiddenGoalsNote, HoursMonthList, HoursTable } from './HoursTable'
 import { HoursSummary } from './HoursSummary'
-import { hoursModel, type HoursMetric, type HoursMode } from './hoursModel'
+import { currentPeriodIndex, hoursModel, type HoursMetric, type HoursMode } from './hoursModel'
 
 const MODES: { key: HoursMode; text: string }[] = [
-  { key: 'month', text: 'Pro Monat' },
+  { key: 'month', text: 'Pro Zeitraum' },
   { key: 'summed', text: 'Aufsummiert' },
+]
+
+const GRANULARITIES: { key: HoursGranularity; param: string; text: string }[] = [
+  { key: 'WEEK', param: 'woche', text: 'Woche' },
+  { key: 'MONTH', param: 'monat', text: 'Monat' },
+  { key: 'QUARTER', param: 'quartal', text: 'Quartal' },
 ]
 
 const METRIC_PARAM: Record<string, HoursMetric> = { geleistet: 'executed', genehmigt: 'approved', uebrig: 'left', alle: 'all' }
@@ -41,8 +47,8 @@ function hourTypesOf(plan: PlanDetail) {
 }
 
 /**
- * Stundenauswertung eines Plans (lesend): Jahr, Ansicht (pro Monat/aufsummiert) und Stundentyp stehen in der Adresse; Diagramm und
- * Tabelle zeigen Geleistet, Genehmigt und Übrig für den Hilfeplan und alle Ziele. Mobil ist die Tabelle gedreht (Monate als Zeilen).
+ * Stundenauswertung eines Plans (lesend): Jahr, Zeitraum (Woche/Monat/Quartal), Ansicht (pro Zeitraum/aufsummiert) und Stundentyp stehen in der Adresse; Diagramm und
+ * Tabelle zeigen Geleistet, Genehmigt und Übrig für den Hilfeplan und alle Ziele. Mobil und bei Wochen ist die Tabelle gedreht (Zeiträume als Zeilen).
  */
 export function HoursEvaluation({ plan }: { plan: PlanDetail }) {
   const [params, setParams] = useSearchParams()
@@ -53,14 +59,14 @@ export function HoursEvaluation({ plan }: { plan: PlanDetail }) {
   const thisYear = new Date().getFullYear()
   const asNumber = (key: string) => Number(params.get(key))
   const year = Math.min(Math.max(asNumber('jahr') || thisYear, firstYear), lastYear)
+  const granularity: HoursGranularity = GRANULARITIES.find((g) => g.param === params.get('zeitraum'))?.key ?? 'MONTH'
   const mode: HoursMode = params.get('ansicht') === 'summiert' ? 'summed' : 'month'
   const metric: HoursMetric = METRIC_PARAM[params.get('kennzahl') ?? ''] ?? 'executed'
   const hourTypeId = types.some((t) => t.id === asNumber('stundentyp')) ? asNumber('stundentyp') : (types[0]?.id ?? 0)
   const goalIndex = Math.min(Math.max(Number(params.get('ziel') ?? -1), -1), plan.goals.length - 1)
-  const query = useGoalTimes(plan.id, hourTypeId, year)
+  const query = useGoalTimes(plan.id, hourTypeId, year, granularity)
   const exportCsv = () =>
-    downloadHoursCsv(plan.id, hourTypeId, year, mode === 'month' ? 'MONTH' : 'SUMMED', METRIC_API[metric]).catch((error) => toast.error(errorMessage(error)))
-  const currentMonth = year === thisYear ? new Date().getMonth() : null
+    downloadHoursCsv(plan.id, hourTypeId, year, granularity, mode === 'month' ? 'MONTH' : 'SUMMED', METRIC_API[metric]).catch((error) => toast.error(errorMessage(error)))
 
   const set = (changes: Record<string, string | null>) =>
     setParams(
@@ -83,7 +89,12 @@ export function HoursEvaluation({ plan }: { plan: PlanDetail }) {
     )
   }
 
-  const model = query.data ? hoursModel(query.data, mode) : null
+  const model = query.data ? hoursModel(query.data, mode, plan) : null
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const currentIndex = model ? currentPeriodIndex(model, today) : null
+  // Wochen haben bis zu 53 Zeiträume: dort sind sie als Zeilen gedreht, auch auf breiten Bildschirmen.
+  const rotated = !isWide || granularity === 'WEEK'
   return (
     <Panel
       title="Stunden"
@@ -107,6 +118,23 @@ export function HoursEvaluation({ plan }: { plan: PlanDetail }) {
           <Button type="button" variant="outline" size="icon" className="size-11 md:size-9" aria-label="Nächstes Jahr" disabled={year >= lastYear} onClick={() => set({ jahr: String(year + 1) })}>
             <ChevronRight aria-hidden />
           </Button>
+        </div>
+        <div role="tablist" aria-label="Zeitraum" className="grid w-full grid-cols-3 overflow-hidden rounded-md border bg-muted sm:w-auto">
+          {GRANULARITIES.map(({ key, param, text }, i) => {
+            const active = granularity === key
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => set({ zeitraum: key === 'MONTH' ? null : param })}
+                className={cn('min-h-11 cursor-pointer px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:min-h-9', active ? 'bg-card' : 'bg-muted font-medium text-muted-foreground hover:bg-secondary', i > 0 && 'border-l')}
+              >
+                {text}
+              </button>
+            )
+          })}
         </div>
         <div role="tablist" aria-label="Ansicht" className="grid w-full grid-cols-2 overflow-hidden sm:w-auto rounded-md border bg-muted">
           {MODES.map(({ key, text }) => {
@@ -136,7 +164,7 @@ export function HoursEvaluation({ plan }: { plan: PlanDetail }) {
             </NativeSelect>
           </FormField>
         )}
-        {!isWide && model && (
+        {rotated && model && (
           <FormField id="hoursRow" label="Anzeige" className="w-full min-w-44 sm:w-auto">
             <NativeSelect id="hoursRow" value={goalIndex} onChange={(e) => set({ ziel: e.target.value === '-1' ? null : e.target.value })}>
               <option value={-1}>Hilfeplan gesamt</option>
@@ -158,7 +186,7 @@ export function HoursEvaluation({ plan }: { plan: PlanDetail }) {
       ) : model ? (
         <div className={cn(query.isFetching && 'opacity-60')}>
           <div className="space-y-4 px-4 pb-4">
-            <HoursChart model={model} mode={mode} currentMonth={currentMonth} />
+            <HoursChart model={model} mode={mode} currentIndex={currentIndex} />
             <HoursSummary model={model} mode={mode} />
           </div>
           <div className="border-t p-4 pb-3">
@@ -180,8 +208,8 @@ export function HoursEvaluation({ plan }: { plan: PlanDetail }) {
               })}
             </div>
           </div>
-          {isWide ? <HoursTable model={model} mode={mode} metric={metric} currentMonth={currentMonth} /> : <HoursMonthList model={model} mode={mode} metric={metric} rowIndex={goalIndex} currentMonth={currentMonth} />}
-          {isWide && <HiddenGoalsNote model={model} metric={metric} />}
+          {rotated ? <HoursMonthList model={model} mode={mode} metric={metric} rowIndex={goalIndex} currentIndex={currentIndex} /> : <HoursTable model={model} mode={mode} metric={metric} currentIndex={currentIndex} />}
+          <HiddenGoalsNote model={model} metric={metric} />
         </div>
       ) : null}
     </Panel>

@@ -1,4 +1,4 @@
-import { CheckCheck, FileWarning, Pencil } from 'lucide-react'
+import { CheckCheck, Eye, FileWarning, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -52,7 +52,7 @@ export function CrisisPlanCard({ dashboard }: { dashboard: ClientDashboard }) {
         </div>
       ) : (
         <>
-          <div className="space-y-3 p-4">
+          <div className="space-y-2 p-4">
             {canManage && (
               <p>
                 <CrisisPlanStatusTag status={plan.status} daysOverdue={plan.daysOverdue} />
@@ -61,10 +61,16 @@ export function CrisisPlanCard({ dashboard }: { dashboard: ClientDashboard }) {
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Gültig seit</dt>
               <dd className="tabular-nums">{dateOrDash(plan.issuedOn)}</dd>
-              <dt className="text-muted-foreground">Zuletzt geprüft</dt>
+              <dt className="text-muted-foreground">Geprüft</dt>
               <dd>
-                <span className="tabular-nums">{plan.lastReviewedAt ? formatDate(plan.lastReviewedAt) : 'noch nicht'}</span>
-                {plan.lastReviewedBy && <span className="text-muted-foreground"> · {plan.lastReviewedBy}</span>}
+                {plan.lastReviewedAt ? (
+                  <>
+                    <span className="tabular-nums">{formatDate(plan.lastReviewedAt)}</span>
+                    {plan.lastReviewedBy && <span className="text-muted-foreground"> · {plan.lastReviewedBy}</span>}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">noch nie</span>
+                )}
               </dd>
               {!archived && (
                 <>
@@ -73,15 +79,17 @@ export function CrisisPlanCard({ dashboard }: { dashboard: ClientDashboard }) {
                 </>
               )}
             </dl>
+          </div>
+          <div className="flex flex-wrap gap-2 border-t p-3 max-sm:[&>*]:flex-1">
             {canManage && (
-              <Button type="button" variant="ghost" className="-ml-3 h-11 md:h-8" onClick={() => setConfirm(true)}>
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirm(true)}>
                 <CheckCheck aria-hidden /> Aktualität bestätigen
               </Button>
             )}
-          </div>
-          <div className="border-t p-2">
-            <Button asChild variant="ghost" className="h-11 w-full">
-              <Link to={`/crisis-plans/${clientId}`}>Krisenplan ansehen</Link>
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/crisis-plans/${clientId}`} aria-label="Krisenplan ansehen">
+                <Eye aria-hidden /> Ansehen
+              </Link>
             </Button>
           </div>
         </>

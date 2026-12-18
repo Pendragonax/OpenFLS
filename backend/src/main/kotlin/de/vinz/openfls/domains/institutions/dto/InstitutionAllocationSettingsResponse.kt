@@ -5,5 +5,6 @@ data class InstitutionAllocationSettingsResponse(
     val factorEnabled: Boolean,
     val plannedVacationDays: Int,
     val plannedSickDays: Int,
-    val thresholdMinutes: Int
+    val thresholdMinutes: Int,
+    val coverageThresholdMinutes: Int
 )

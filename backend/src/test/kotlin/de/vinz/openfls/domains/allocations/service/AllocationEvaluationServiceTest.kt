@@ -58,7 +58,7 @@ class AllocationEvaluationServiceTest {
     private val institution = Institution(id = 1)
 
     private fun settings(factor: Boolean = false, threshold: Int = 30, enabled: Boolean = true, vacation: Int = 0, sick: Int = 0) =
-        InstitutionAllocationSettingsResponse(enabled, factor, vacation, sick, threshold)
+        InstitutionAllocationSettingsResponse(enabled, factor, vacation, sick, threshold, 30)
 
     private fun basis(
         id: Long, weekly: Int, start: LocalDate = LocalDate.of(2026, 1, 1), end: LocalDate = LocalDate.of(2026, 12, 31),

@@ -1,4 +1,4 @@
-import { ChevronRight, CircleDashed, History, Pencil } from 'lucide-react'
+import { ChevronRight, CircleDashed, ClipboardCheck, History, Pencil } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { PageHeader } from '@/components/page-header'
 import { clientPlansTrail, fullName, planPeriod } from '@/app/trails'
@@ -113,9 +113,11 @@ function GoalsPanel({ plan }: { plan: PlanDetail }) {
         </ul>
       )}
       {plan.goals.length > 0 && (
-        <div className="border-t p-2">
-          <Button asChild variant="ghost" className="h-11 w-full">
-            <Link to={`/assistance_plans/${plan.id}/evaluations`}>Evaluationen</Link>
+        <div className="border-t p-3">
+          <Button asChild variant="outline" size="sm" className="max-sm:w-full">
+            <Link to={`/assistance_plans/${plan.id}/evaluations`}>
+              <ClipboardCheck aria-hidden /> Evaluationen
+            </Link>
           </Button>
         </div>
       )}

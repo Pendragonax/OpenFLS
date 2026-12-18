@@ -1,19 +1,22 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useCurrentUser } from '@/auth/useCurrentUser'
 import { QueryBoundary } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useMyCalendar, type CalendarPeriod } from '@/features/home/api'
+import { useClientFavorites, useFavoritePlans, useMyCalendar } from '@/features/home/api'
+import { usePlannedCalendar } from '@/features/planned-services/api'
+import { buildEntries, type Entry } from '@/features/planned-services/calendarModel'
+import { ActionDialog, Entries, groupTimed, untimedOf, type Action } from '@/features/planned-services/PlannedCalendar'
 import { useMyServices, type ServiceListItem } from '@/features/services/api'
 import { formatMinutes, formatTime, toDateString } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { countedMinutes, dayMinutes, dayStatus, formatDayMonth, formatWeekdayDate, formatWeekdayShort, statusLabel, weekDays, weekQueryEnd, type CalendarDay } from './calendar'
 import { DayMenu, ReadOnlyDays } from './DayMenu'
-import { statusStyle } from './statusStyle'
+import { weekDayStyle } from './statusStyle'
 
 const clientOf = (s: ServiceListItem) => `${s.client.lastName}, ${s.client.firstName}`
-const periodMinutes = (p: CalendarPeriod) => ({ executed: p.executedHours * 60 + p.executedMinutes, target: p.contingentHours * 60 + p.contingentMinutes })
 
 /**
  * Wochenansicht (Stunden-Kalender und Home): je Tag Status, Geleistet/Soll und die eigenen Leistungen (Zeit, Klient:in, Titel; Klick führt zur
@@ -25,33 +28,78 @@ export function WeekView({ monday, from, employeeId }: { monday: string; from?: 
   const today = new Date()
   const days = weekDays(monday)
   const id = employeeId ?? user?.id
+  const other = employeeId !== undefined && employeeId !== user?.id
   const calendar = useMyCalendar(id, weekQueryEnd(monday, today))
-  const services = useMyServices(id, days[0], days[6], id !== undefined)
   return (
     <QueryBoundary query={calendar} loading={<WeekSkeleton />}>
-      {(cal) => (
-        <QueryBoundary query={services} loading={<WeekSkeleton />}>
-          {(list) => {
-            const byDate = new Map(cal.days.map((d) => [d.date, d]))
-            const sorted = [...list].sort((a, b) => a.start.localeCompare(b.start))
-            const props = { days, byDate, services: sorted, warning: cal.thisWeek.warningPercent, today: toDateString(today), from }
-            return (
-              <ReadOnlyDays.Provider value={employeeId !== undefined && employeeId !== user?.id}>
-              <div className="@container">
-                <WeekSummary period={cal.thisWeek} current={days.includes(toDateString(today))} />
-                <div className="hidden @2xl:block">
-                  <Columns {...props} />
-                </div>
-                <div className="@2xl:hidden">
-                  <Agenda {...props} />
-                </div>
-              </div>
-              </ReadOnlyDays.Provider>
-            )
-          }}
-        </QueryBoundary>
-      )}
+      {(cal) => {
+        const byDate = new Map(cal.days.map((d) => [d.date, d]))
+        const base = { days, byDate, warning: cal.thisWeek.warningPercent, today: toDateString(today), from }
+        return (
+          <ReadOnlyDays.Provider value={other}>
+            <div className="@container">
+              {other ? <OtherPersonDays {...base} id={id} /> : <OwnDays {...base} monday={monday} />}
+            </div>
+          </ReadOnlyDays.Provider>
+        )
+      }}
     </QueryBoundary>
+  )
+}
+
+type BaseProps = Omit<DayProps, 'services' | 'entries' | 'onAction'>
+
+/** Andere Person (Leitung/Admin): nur ihre erfassten Leistungen, lesend. */
+function OtherPersonDays({ id, ...base }: BaseProps & { id: number | undefined }) {
+  const services = useMyServices(id, base.days[0], base.days[6], id !== undefined)
+  return (
+    <QueryBoundary query={services} loading={<WeekSkeleton />}>
+      {(list) => <Layout {...base} services={[...list].sort((a, b) => a.start.localeCompare(b.start))} />}
+    </QueryBoundary>
+  )
+}
+
+/**
+ * Eigene Woche auf Start (Vorgabe Vinzenz): meine Leistungen und Termine, dazu alle geplanten Termine der favorisierten Klient:innen und Hilfepläne.
+ * Planung und übernommene Leistung sind wie im Kalender ein Block mit denselben Aktionen.
+ */
+function OwnDays({ monday, ...base }: BaseProps & { monday: string }) {
+  const { data: user } = useCurrentUser()
+  const calendar = usePlannedCalendar({ kind: 'me' }, monday)
+  const clients = useClientFavorites()
+  const plans = useFavoritePlans()
+  const [action, setAction] = useState<Action | null>(null)
+  const clientIds = new Set((clients.data ?? []).map((c) => c.clientId))
+  const planIds = new Set((plans.data ?? []).map((p) => p.id))
+  return (
+    <QueryBoundary query={calendar} loading={<WeekSkeleton />}>
+      {(cal) => {
+        const entries = buildEntries(cal).filter((e) => {
+          if (e.planned?.status === 'CANCELLED') return false
+          const planId = e.planned?.assistancePlanId ?? e.service?.assistancePlanId
+          return (user !== undefined && e.employeeIds.includes(user.id)) || clientIds.has(e.clientId) || (planId !== undefined && planIds.has(planId))
+        })
+        return (
+          <>
+            <Layout {...base} entries={entries} onAction={setAction} />
+            <ActionDialog action={action} onClose={() => setAction(null)} />
+          </>
+        )
+      }}
+    </QueryBoundary>
+  )
+}
+
+function Layout(props: DayProps) {
+  return (
+    <>
+      <div className="hidden @2xl:block">
+        <Columns {...props} />
+      </div>
+      <div className="@2xl:hidden">
+        <Agenda {...props} />
+      </div>
+    </>
   )
 }
 
@@ -64,33 +112,14 @@ function WeekSkeleton() {
   )
 }
 
-function WeekSummary({ period, current }: { period: CalendarPeriod; current: boolean }) {
-  const { executed, target } = periodMinutes(period)
-  const diff = executed - target
-  return (
-    <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 pb-2 text-sm tabular-nums">
-      <span>
-        Geleistet <span className="font-semibold">{formatMinutes(executed)}</span>
-      </span>
-      {target > 0 && (
-        <>
-          <span>
-            Soll{current ? ' bis heute' : ''} <span className="font-semibold">{formatMinutes(target)}</span>
-          </span>
-          <span className={cn('font-semibold', diff < 0 && 'text-destructive')}>
-            {diff < 0 ? '−' : '+'}
-            {formatMinutes(Math.abs(diff))}
-          </span>
-        </>
-      )}
-    </p>
-  )
-}
-
 interface DayProps {
   days: string[]
   byDate: Map<string, CalendarDay>
-  services: ServiceListItem[]
+  /** Andere Person: nur ihre Leistungen. */
+  services?: ServiceListItem[]
+  /** Eigene Woche: Termine und Leistungen wie im Kalender. */
+  entries?: Entry[]
+  onAction?: (a: Action) => void
   warning: number
   today: string
   from?: 'home'
@@ -99,7 +128,7 @@ interface DayProps {
 /** Kopf eines Tages als Menü-Knopf: Wochentag, Datum, Status-Icon (Text im Namen) und Stunden. */
 function DayHead({ date, day, warning, today, from, className }: { date: string; day: CalendarDay | undefined; warning: number; today: string; from?: 'home'; className: string }) {
   const status = dayStatus(day, warning)
-  const { Icon, text } = statusStyle[status]
+  const { Icon, text } = weekDayStyle(status, date, today)
   const executed = day ? countedMinutes(day) : 0
   const target = day && !day.absence ? dayMinutes(day).target : 0
   const label = `${formatWeekdayDate(date)}: ${status === 'none' ? (date > today ? 'Zukunft' : 'keine Leistungen') : statusLabel[status]}${executed > 0 ? `, ${formatMinutes(executed)} geleistet` : ''}`
@@ -124,10 +153,27 @@ function AbsentNote() {
   return <p className="px-1.5 py-1 text-xs font-medium text-secondary-foreground">Leistungen zählen nicht mit</p>
 }
 
-const servicesOn = (services: ServiceListItem[], date: string) => services.filter((s) => s.start.startsWith(date))
+const servicesOn = (services: ServiceListItem[] | undefined, date: string) => (services ?? []).filter((s) => s.start.startsWith(date))
+const entriesOn = (entries: Entry[] | undefined, date: string) => (entries ?? []).filter((e) => e.date === date)
+/** Start verlinkt ohne Wochenangabe; Übernehmen und Bearbeiten führen von dort zurück zu Start. */
+const homeLink = (path: string) => `${path}${path.includes('?') ? '&' : '?'}von=home`
+
+/** Termine und Leistungen eines Tages als Kalenderblöcke (ohne Uhrzeit zuerst, gleichzeitige in einem Block). */
+function EntryBlocks({ entries, onAction }: { entries: Entry[]; onAction: (a: Action) => void }): ReactNode {
+  return (
+    <>
+      {untimedOf(entries).map((e) => (
+        <Entries key={e.key} entries={[e]} onAction={onAction} withWeek={homeLink} />
+      ))}
+      {groupTimed(entries).map((g) => (
+        <Entries key={g.entries[0].key} entries={g.entries} onAction={onAction} withWeek={homeLink} />
+      ))}
+    </>
+  )
+}
 
 /** Sieben Spalten; Einträge kompakt (von–bis, Klient:in, Titel). */
-function Columns({ days, byDate, services, warning, today, from }: DayProps) {
+function Columns({ days, byDate, services, entries, onAction, warning, today, from }: DayProps) {
   return (
     <ol className="grid grid-cols-7 gap-px border-t bg-border" aria-label="Tage der Woche">
       {days.map((date) => {
@@ -143,11 +189,12 @@ function Columns({ days, byDate, services, warning, today, from }: DayProps) {
               from={from}
               className={cn(
                 'flex min-h-14 w-full flex-col items-start justify-center gap-0.5 border-b-2 border-table-head-border px-2 py-1.5 text-left text-sm hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-                day?.absence ? absentHatch : statusStyle[status].cell || 'bg-table-head',
+                day?.absence ? absentHatch : weekDayStyle(status, date, today).cell || 'bg-table-head',
               )}
             />
-            {day?.absence && servicesOn(services, date).length > 0 && <AbsentNote />}
+            {day?.absence && servicesOn(services, date).length + entriesOn(entries, date).length > 0 && <AbsentNote />}
             <ul className="flex min-h-24 flex-col gap-1 p-1">
+              {onAction && <EntryBlocks entries={entriesOn(entries, date)} onAction={onAction} />}
               {servicesOn(services, date).map((s) => (
                 <li key={s.id}>
                   <Link
@@ -171,13 +218,14 @@ function Columns({ days, byDate, services, warning, today, from }: DayProps) {
 }
 
 /** Tage untereinander: Tagesband (Menü-Knopf), darunter die Leistungen als Zeilen. */
-function Agenda({ days, byDate, services, warning, today, from }: DayProps) {
+function Agenda({ days, byDate, services, entries, onAction, warning, today, from }: DayProps) {
   return (
     <ol className="border-t" aria-label="Tage der Woche">
       {days.map((date) => {
         const day = byDate.get(date)
         const status = dayStatus(day, warning)
-        const entries = servicesOn(services, date)
+        const list = servicesOn(services, date)
+        const blocks = entriesOn(entries, date)
         return (
           <li key={date} className={cn('border-b last:border-b-0', day?.absence && 'bg-muted')}>
             <DayHead
@@ -188,13 +236,18 @@ function Agenda({ days, byDate, services, warning, today, from }: DayProps) {
               from={from}
               className={cn(
                 'flex min-h-11 w-full items-center justify-between gap-3 border-b border-table-head-border px-4 py-2 text-left text-sm hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-                day?.absence ? absentHatch : statusStyle[status].cell || 'bg-table-head',
+                day?.absence ? absentHatch : weekDayStyle(status, date, today).cell || 'bg-table-head',
               )}
             />
-            {day?.absence && entries.length > 0 && <AbsentNote />}
-            {entries.length > 0 && (
+            {day?.absence && list.length + blocks.length > 0 && <AbsentNote />}
+            {onAction && blocks.length > 0 && (
+              <div className="space-y-1 p-1">
+                <EntryBlocks entries={blocks} onAction={onAction} />
+              </div>
+            )}
+            {list.length > 0 && (
               <ul className="divide-y bg-card/60">
-                {entries.map((s) => (
+                {list.map((s) => (
                   <li key={s.id}>
                     <Link to={`/services/${s.id}`} className="flex gap-3 px-4 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                       <span className="w-24 shrink-0 tabular-nums text-muted-foreground">

@@ -731,6 +731,33 @@ class AssistancePlanServiceDataJpaTest {
     }
 
     @Test
+    fun getAllForServiceEditingByClientId_corridorPlanWithoutHours_offersCorridorHourType() {
+        // Given
+        val corridor = hourCorridorRepository.save(
+            HourCorridor(title = "5 bis 10", weeklyMinutesFrom = 300, weeklyMinutesTill = 600, hourType = hourType)
+        )
+        assistancePlanRepository.save(
+            AssistancePlan(
+                start = LocalDate.of(2026, 1, 1),
+                end = LocalDate.of(2026, 6, 30),
+                client = client,
+                sponsor = sponsor,
+                institution = institution,
+                hourMode = AssistancePlanHourMode.CORRIDOR,
+                hourCorridor = corridor
+            )
+        )
+        testEntityManager.flush()
+        testEntityManager.clear()
+
+        // When
+        val result = assistancePlanService.getAllForServiceEditingByClientId(client.id, listOf(institution.id!!))
+
+        // Then
+        assertThat(result.single().possibleDocumentationHourTypes.map { it.id }).containsExactly(hourType.id)
+    }
+
+    @Test
     fun getAllForServiceEditingByClientId_sortsByStartAscending() {
         // Given
         savePlan(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31))

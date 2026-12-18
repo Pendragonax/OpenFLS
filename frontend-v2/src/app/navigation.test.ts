@@ -5,7 +5,7 @@ const labels = (role: Parameters<typeof visibleNavItems>[0]) => visibleNavItems(
 
 describe('visibleNavItems', () => {
   it('zeigt Benutzern nur freie Eintraege (wie Angular)', () => {
-    expect(labels('user')).toEqual(['Start', 'Leistungen', 'Klient:innen', 'Krisenpläne', 'Stundenberichte', 'Mitarbeitende'])
+    expect(labels('user')).toEqual(['Start', 'Leistungen', 'Kalender', 'Klient:innen', 'Krisenpläne', 'Stundenberichte', 'Mitarbeitende'])
   })
 
   it('ergaenzt fuer die Leitung Bereiche und Kostentraeger', () => {

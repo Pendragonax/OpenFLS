@@ -105,12 +105,13 @@ describe('Klient:innen-Hub', () => {
     // Hilfeplan: 199,30 von 200 Stunden (Zeit-Double) = 199 h 30 min, es fehlen 0,30 = 30 min.
     expect(screen.getByText('0:30 h')).toBeInTheDocument()
     expect(screen.getByText('Es fehlen')).toBeInTheDocument()
-    expect(screen.getByText('Im Plan')).toBeInTheDocument()
+    expect(document.body).toHaveTextContent('(Im Plan)')
+    expect(screen.queryByText('Im Plan')).not.toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: /dieser Hilfeplan/ })).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: /Kalenderjahr/ }))
     expect(router.state.location.search).toBe('?zeitraum=jahr')
     expect(screen.getByText('60:00 h')).toBeInTheDocument()
-    expect(screen.getByText('Abweichung')).toBeInTheDocument()
+    expect(document.body).toHaveTextContent('(Abweichung)')
     expect(screen.getByRole('progressbar', { name: /Kalenderjahr/ })).toBeInTheDocument()
   })
 
@@ -156,8 +157,8 @@ describe('Klient:innen-Hub', () => {
 
   it('zeigt den Wochenverlauf mit Durchschnitt, Soll und einer Balkenlinie je Woche', async () => {
     open()
-    expect(await screen.findByText('Wochenverlauf')).toBeInTheDocument()
-    expect(screen.getByText('letzte 3 Wochen')).toBeInTheDocument()
+    // Eingeklappt im Hilfeplan-Panel: erst nach dem Öffnen steht das Diagramm da.
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Wochenverlauf anzeigen \(letzte 3 Wochen\)/ }))
     expect(screen.getAllByText('2:30 h')).toHaveLength(2) // Durchschnitt und Hover-Wert der dritten Woche
     expect(screen.getAllByTestId('week-value').map((e) => e.textContent)).toEqual(['5:00 h', '0:00 h', '2:30 h'])
     expect(screen.getByText(/bei 5:00 h Soll/)).toBeInTheDocument()
@@ -170,7 +171,7 @@ describe('Klient:innen-Hub', () => {
     current = dashboard({ servicesAccess: 'DENIED', latestServices: [], daysSinceLastService: null, weeklyMinutes: [] })
     open()
     await screen.findByText('Letzte Leistungen')
-    expect(screen.queryByText('Wochenverlauf')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Wochenverlauf anzeigen/ })).not.toBeInTheDocument()
   })
 
   it('zeigt die letzten Leistungen als Link zur Leistung und die offenen Aufgaben mit Überfällig-Text', async () => {
@@ -180,7 +181,7 @@ describe('Klient:innen-Hub', () => {
     expect(within(link).getByText('Muster, Erika (Sie)')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Alle Leistungen' })).toHaveAttribute('href', '/services?view=all&klient=1')
     expect(screen.getByText('Antrag stellen')).toBeInTheDocument()
-    expect(screen.getByText('Überfällig')).toBeInTheDocument()
+    expect(screen.getByText(/überfällig/)).toBeInTheDocument()
     expect(screen.queryByText('Erledigtes')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Aufgaben (1)' })).toBeInTheDocument()
   })

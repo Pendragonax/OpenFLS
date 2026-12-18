@@ -49,8 +49,8 @@ function Profile({ user }: { user: CurrentUser }) {
           </div>
         ))}
       </dl>
-      <div className="border-t p-2">
-        <Button asChild variant="ghost" className="h-11 w-full">
+      <div className="border-t p-3">
+        <Button asChild variant="outline" size="sm" className="max-sm:w-full">
           <Link to="/account/password">
             <KeyRound aria-hidden /> Passwort ändern
           </Link>

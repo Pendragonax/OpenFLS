@@ -62,7 +62,7 @@ class AllocationServiceTest {
         id = 5, start = LocalDate.of(2026, 1, 1), end = LocalDate.of(2026, 12, 31), institution = institution
     )
 
-    private fun settings(enabled: Boolean = true) = InstitutionAllocationSettingsResponse(enabled, true, 30, 15, 30)
+    private fun settings(enabled: Boolean = true) = InstitutionAllocationSettingsResponse(enabled, true, 30, 15, 30, 30)
 
     private fun contingent(employeeId: Long, end: LocalDate? = null) =
         Contingent(id = employeeId, start = LocalDate.of(2026, 1, 1), end = end, weeklyMinutes = 1200,

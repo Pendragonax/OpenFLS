@@ -1,4 +1,8 @@
 import { Search } from 'lucide-react'
+import { useId, useMemo } from 'react'
+import { useCurrentUser } from '@/auth/useCurrentUser'
+import { PersonPicker, personName } from '@/components/person-picker'
+import { useFavoriteClientIds } from '@/features/clients/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -17,6 +21,14 @@ const presets: { key: Exclude<RangePreset, 'custom'>; label: string }[] = [
 
 /** Auswahlfelder Bereich, Klient:in und (für Leitung) Mitarbeiter:in; nur in der Ansicht „Alle“. */
 export function ServiceFilterFields({ institutionId, clientId, employeeId, isLeader, institutions, clients, employees, update }: { institutionId: number; clientId: number; employeeId: number; isLeader: boolean; institutions: ReturnType<typeof useReadableInstitutions>['data']; clients: ReturnType<typeof useClients>['data']; employees: ReturnType<typeof useActiveEmployees>['data']; update: UpdateParams }) {
+  const uid = useId()
+  const me = useCurrentUser().data
+  const favorites = useFavoriteClientIds().data
+  const clientOptions = useMemo(() => (clients ?? []).filter((c) => !c.archived).map((c) => ({ id: c.id, name: personName(c) })), [clients])
+  const favoriteIds = useMemo(() => clientOptions.filter((c) => favorites?.has(c.id)).map((c) => c.id), [clientOptions, favorites])
+  const employeeOptions = useMemo(() => (employees ?? []).map((e) => ({ id: e.id, name: personName(e) })), [employees])
+  // Eine per Adresse gewählte, inzwischen archivierte Klient:in bleibt als aktiver Filter sichtbar, wird aber nicht mehr angeboten.
+  const selectedClient = clients?.find((c) => c.id === clientId)
   return (
     (
       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -31,29 +43,34 @@ export function ServiceFilterFields({ institutionId, clientId, employeeId, isLea
             ))}
           </NativeSelect>
         </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Klient:in
-          <NativeSelect value={clientId || ''} onChange={(e) => update({ klient: e.target.value })}>
-            <option value="">Alle Klient:innen</option>
-            {clients?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.lastName}, {c.firstName}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+        <div className="grid gap-1.5 text-sm font-medium">
+          <label htmlFor={`${uid}-client`}>Klient:in</label>
+          <PersonPicker
+            id={`${uid}-client`}
+            variant="filter"
+            allLabel="Alle Klient:innen"
+            options={clientOptions}
+            value={clientId || null}
+            selectedName={selectedClient ? personName(selectedClient) : undefined}
+            quick={{ label: 'Favoriten', ids: favoriteIds }}
+            noResults="Keine Klient:in gefunden."
+            onChange={(id) => update({ klient: id === null ? '' : String(id) })}
+          />
+        </div>
         {isLeader && (
-          <label className="grid gap-1.5 text-sm font-medium">
-            Mitarbeiter:in
-            <NativeSelect value={employeeId || ''} onChange={(e) => update({ mitarbeiter: e.target.value })}>
-              <option value="">Alle Mitarbeitenden</option>
-              {employees?.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.lastName}, {e.firstName}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
+          <div className="grid gap-1.5 text-sm font-medium">
+            <label htmlFor={`${uid}-employee`}>Mitarbeiter:in</label>
+            <PersonPicker
+              id={`${uid}-employee`}
+              variant="filter"
+              allLabel="Alle Mitarbeitenden"
+              options={employeeOptions}
+              value={employeeId || null}
+              quick={{ label: 'Ich', ids: me ? [me.id] : [] }}
+              noResults="Niemand gefunden."
+              onChange={(id) => update({ mitarbeiter: id === null ? '' : String(id) })}
+            />
+          </div>
         )}
       </div>
     )

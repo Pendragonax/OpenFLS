@@ -13,11 +13,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useClientDashboard, useToggleFavorite, type ClientDashboard } from './api'
 import { PlanCard, ServicesCard } from './OverviewCards'
+import { PlannedCalendar } from '@/features/planned-services/PlannedCalendar'
 import { TasksCard } from './TasksCard'
 import { MasterDataCard } from './MasterDataCard'
 import { TeamCard } from './TeamCard'
 import { CrisisPlanCard } from '../crisis-plans/CrisisPlanCard'
-import { WeeklyOverviewCard } from './WeeklyOverviewCard'
+import { WeeklyOverviewDisclosure } from './WeeklyOverviewCard'
 import { pageWidth } from '@/lib/layout'
 
 /** Klient:innen-Hub: haftender Kopf mit Hauptaktion und der Überblick (Hilfeplan-Stand, letzte Leistungen, Aufgaben). */
@@ -36,14 +37,20 @@ export function ClientHubPage() {
             <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem]">
               <div className="contents lg:block lg:space-y-4">
                 <div className="order-1">
-                  <PlanCard key={dashboard.clientId} dashboard={dashboard} />
+                  <PlanCard key={dashboard.clientId} dashboard={dashboard} extra={<WeeklyOverviewDisclosure dashboard={dashboard} />} />
                 </div>
-                <div className="order-4 empty:hidden">
+                <div className="order-3 empty:hidden">
                   <ClientAllocationPanel clientId={dashboard.clientId} />
                 </div>
-                <div className="order-5 empty:hidden">
-                  <WeeklyOverviewCard dashboard={dashboard} />
-                </div>
+                {dashboard.canWriteEntries && !dashboard.archived && (
+                  <div className="order-5">
+                    <PlannedCalendar
+                      title="Planung"
+                      source={{ kind: 'client', id: dashboard.clientId }}
+                      createTo={(date) => `/planned-services/new?klient=${dashboard.clientId}&von=hub&date=${date}`}
+                    />
+                  </div>
+                )}
                 <div className="order-6 empty:hidden">
                   <ServicesCard dashboard={dashboard} ownId={user?.id} />
                 </div>
@@ -52,13 +59,13 @@ export function ClientHubPage() {
                 <div className="order-2 empty:hidden">
                   <TasksCard dashboard={dashboard} />
                 </div>
-                <div className="order-3">
+                <div className="order-[7]">
                   <CrisisPlanCard dashboard={dashboard} />
                 </div>
-                <div className="order-7 empty:hidden">
+                <div className="order-8 empty:hidden">
                   <TeamCard dashboard={dashboard} />
                 </div>
-                <div className="order-8 empty:hidden">
+                <div className="order-9 empty:hidden">
                   <MasterDataCard dashboard={dashboard} />
                 </div>
               </div>

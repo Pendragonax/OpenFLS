@@ -2,13 +2,14 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { AllocationCoveragePanel } from './AllocationCoveragePanel'
 import { AllocationEmployeesPanel, AllocationHubPanel } from './AllocationHubPanel'
 import { ClientAllocationPanel } from './ClientAllocationPanel'
 import { EmployeeAllocationPanel } from './EmployeeAllocationPanel'
 import { InstitutionsRoutes } from '@/features/institutions/InstitutionsRoutes'
 import { renderRoute } from '@/test/renderRoute'
 import { server } from '@/test/server'
-import type { AllocationOverview, AllocationSettings, AllocationTimeline, EmployeeAllocationInstitution } from './api'
+import type { AllocationCoverage, AllocationOverview, AllocationSettings, AllocationTimeline, EmployeeAllocationInstitution, EmployeeCoverageInstitution } from './api'
 
 let overview: AllocationOverview
 let overviewStatus: { status: number; code?: string } | null
@@ -19,8 +20,11 @@ let timelineRequests: string[]
 let deleted: string[]
 let employeeAllocations: EmployeeAllocationInstitution[]
 let employeeAllocationsStatus: number
+let coverage: AllocationCoverage
+let coverageStatus: { status: number; code?: string } | null
+let employeeCoverage: EmployeeCoverageInstitution[]
 
-const settings: AllocationSettings = { enabled: true, factorEnabled: false, plannedVacationDays: 30, plannedSickDays: 15, thresholdMinutes: 30 }
+const settings: AllocationSettings = { enabled: true, factorEnabled: false, plannedVacationDays: 30, plannedSickDays: 15, thresholdMinutes: 30, coverageThresholdMinutes: 30 }
 
 const employee = (employeeId: number, firstName: string, lastName: string, contingent: number, archived = false) => ({
   employeeId,
@@ -42,6 +46,34 @@ beforeEach(() => {
   timelineRequests = []
   deleted = []
   employeeAllocationsStatus = 200
+  coverageStatus = null
+  coverage = {
+    institutionId: 1,
+    weekStart: '2026-03-09',
+    weekEnd: '2026-03-15',
+    thresholdMinutes: 30,
+    plans: [
+      {
+        assistancePlanId: 5, clientId: 1, clientFirstname: 'Anna', clientLastname: 'Becker', start: '2026-01-01', end: '2099-12-31',
+        targetMinutes: 600, doneMinutes: 240, openMinutes: 120, unassignedOpenMinutes: 60, openWithoutTimeCount: 0, differenceMinutes: -240, status: 'UNDER',
+        shares: [
+          { employeeId: 7, firstName: 'Max', lastName: 'Muster', percent: 60, targetMinutes: 360, doneMinutes: 240, openMinutes: 60, openWithoutTimeCount: 0, differenceMinutes: -60, status: 'UNDER' },
+          { employeeId: 8, firstName: 'Eva', lastName: 'Klein', percent: 40, targetMinutes: 240, doneMinutes: 0, openMinutes: 0, openWithoutTimeCount: 0, differenceMinutes: -240 + 240, status: 'OK' },
+        ],
+      },
+      {
+        assistancePlanId: 6, clientId: 2, clientFirstname: 'Ben', clientLastname: 'Alt', start: '2026-01-01', end: '2099-12-31',
+        targetMinutes: 300, doneMinutes: 300, openMinutes: 0, unassignedOpenMinutes: 0, openWithoutTimeCount: 0, differenceMinutes: 0, status: 'OK',
+        shares: [{ employeeId: 7, firstName: 'Max', lastName: 'Muster', percent: 100, targetMinutes: 300, doneMinutes: 300, openMinutes: 0, openWithoutTimeCount: 0, differenceMinutes: 0, status: 'OK' }],
+      },
+    ],
+  }
+  employeeCoverage = [
+    {
+      institutionId: 1, institutionName: 'Nord', weekStart: '2026-03-09', weekEnd: '2026-03-15', thresholdMinutes: 30,
+      plans: [{ assistancePlanId: 5, clientId: 1, clientFirstname: 'Anna', clientLastname: 'Becker', start: '2026-01-01', end: '2099-12-31', percent: 60, targetMinutes: 360, doneMinutes: 240, openMinutes: 60, openWithoutTimeCount: 0, differenceMinutes: -60, status: 'UNDER' }],
+    },
+  ]
   employeeAllocations = [
     {
       institutionId: 1,
@@ -87,6 +119,10 @@ beforeEach(() => {
   server.use(
     http.get('*/api/user', () => HttpResponse.json({ id: 5, firstName: 'U', lastName: 'V', access: { role: accessRole }, permissions: [] })),
     http.get('*/api/institutions', () => HttpResponse.json([{ id: 1, name: 'Nord', email: '', phonenumber: '', permissions: [] }])),
+    http.get('*/api/allocations/institution/:id/coverage', () =>
+      coverageStatus ? HttpResponse.json({ code: coverageStatus.code, message: 'x' }, { status: coverageStatus.status }) : HttpResponse.json(coverage),
+    ),
+    http.get('*/api/allocations/employee/:id/coverage', () => HttpResponse.json(employeeCoverage)),
     http.get('*/api/allocations/employee/:id', () =>
       employeeAllocationsStatus === 200 ? HttpResponse.json(employeeAllocations) : new HttpResponse('x', { status: employeeAllocationsStatus }),
     ),
@@ -129,6 +165,11 @@ function open(path = '/institutions/1/allocation') {
   return renderRoute([{ path: '/institutions/*', element: <InstitutionsRoutes /> }, { path: '/', element: <p>Start</p> }], path)
 }
 
+async function addPerson(name: string) {
+  await userEvent.type(await screen.findByLabelText('Person hinzufügen'), name.split(' ')[1])
+  await userEvent.click(await screen.findByRole('option', { name }))
+}
+
 describe('Zuteilungen bearbeiten', () => {
   it('zeigt Hilfepläne ohne Zuteilung und bietet keine Archivierten an', async () => {
     open()
@@ -136,8 +177,11 @@ describe('Zuteilungen bearbeiten', () => {
     expect(screen.getByText('Nicht zugeteilt')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Anna Becker/ }))
     const select = await screen.findByLabelText('Person hinzufügen')
-    expect(within(select).getByRole('option', { name: 'Max Muster' })).toBeInTheDocument()
-    expect(within(select).queryByRole('option', { name: 'Ina Archiv' })).not.toBeInTheDocument()
+    await userEvent.type(select, 'Muster')
+    expect(await screen.findByRole('option', { name: 'Max Muster' })).toBeInTheDocument()
+    await userEvent.clear(select)
+    await userEvent.type(select, 'Archiv')
+    expect(await screen.findByText('Niemand gefunden.')).toBeInTheDocument()
   })
 
   it('wechselt zu den beendeten Hilfeplänen und lässt sie bearbeiten', async () => {
@@ -157,16 +201,18 @@ describe('Zuteilungen bearbeiten', () => {
     expect(await screen.findByText(/wirkt rückwirkend auf die Zeitreihe/)).toBeInTheDocument()
     // Bei beendeten Plänen zählt das Kontingent im Planzeitraum, nicht das heutige.
     const select = screen.getByLabelText('Person hinzufügen')
-    expect(within(select).getByRole('option', { name: 'Ehemals Kraft' })).toBeInTheDocument()
-    expect(within(select).queryByRole('option', { name: 'Max Muster' })).not.toBeInTheDocument()
+    await userEvent.type(select, 'Kraft')
+    expect(await screen.findByRole('option', { name: 'Ehemals Kraft' })).toBeInTheDocument()
+    await userEvent.clear(select)
+    await userEvent.type(select, 'Muster')
+    expect(await screen.findByText('Niemand gefunden.')).toBeInTheDocument()
   })
 
   it('sperrt Speichern, bis die Summe genau 100 % ergibt, und sendet dann den Stand', async () => {
     open()
     await userEvent.click(await screen.findByRole('button', { name: /Anna Becker/ }))
-    const select = await screen.findByLabelText('Person hinzufügen')
-    await userEvent.selectOptions(select, 'Max Muster')
-    await userEvent.selectOptions(await screen.findByLabelText('Person hinzufügen'), 'Eva Klein')
+    await addPerson('Max Muster')
+    await addPerson('Eva Klein')
     const save = screen.getByRole('button', { name: 'Speichern' })
     // Max bekam beim Hinzufügen 100 %, Eva startet mit 1 % und nimmt es Max ab: 99 + 1 = 100.
     expect(screen.getByLabelText('Anteil in Prozent Max Muster')).toHaveValue('99')
@@ -200,7 +246,7 @@ describe('Zuteilungen bearbeiten', () => {
     await userEvent.clear(date)
     await userEvent.type(date, '2099-03-01')
     await userEvent.click(screen.getByRole('button', { name: 'Max Muster entfernen' }))
-    await userEvent.selectOptions(screen.getByLabelText('Person hinzufügen'), 'Eva Klein')
+    await addPerson('Eva Klein')
     await userEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0].body).toEqual({ validFrom: '2099-03-01', shares: [{ employeeId: 8, percent: 100 }] })
@@ -218,7 +264,7 @@ describe('Zuteilungen bearbeiten', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ab 01.01.2026' }))
     const percent = await screen.findByLabelText('Anteil in Prozent Eva Klein')
     expect(percent).toHaveValue('100')
-    await userEvent.selectOptions(screen.getByLabelText('Person hinzufügen'), 'Max Muster')
+    await addPerson('Max Muster')
     await userEvent.clear(percent)
     await userEvent.type(percent, '50')
     await userEvent.clear(screen.getByLabelText('Anteil in Prozent Max Muster'))
@@ -242,7 +288,7 @@ describe('Zuteilungen bearbeiten', () => {
   it('zeigt die Mitarbeitenden live mit ungespeicherter Zuteilung als überschritten', async () => {
     open()
     await userEvent.click(await screen.findByRole('button', { name: /Anna Becker/ }))
-    await userEvent.selectOptions(await screen.findByLabelText('Person hinzufügen'), 'Eva Klein')
+    await addPerson('Eva Klein')
     // Eva: Kontingent 5:00 h, zugeteilt 10:00 h (100 % von 10:00 h) → überschritten.
     // In jsdom gilt die schmale Ansicht: Die Mitarbeitenden stehen im aufklappbaren Abschnitt.
     await userEvent.click(await screen.findByRole('button', { name: /^Kontingent je Mitarbeiter:in/ }))
@@ -338,6 +384,39 @@ describe('Zuteilungen im Bereichs-Hub', () => {
   })
 })
 
+describe('Wochenplanung im Bereichs-Hub', () => {
+  const openCoverage = () => renderRoute([{ path: '/hub', element: <AllocationCoveragePanel institutionId={1} /> }], '/hub')
+
+  it('zeigt nur abweichende Hilfepläne und Anteile mit Status in Text, Balken und Zahlen', async () => {
+    openCoverage()
+    expect(await screen.findByText('Planung diese Woche')).toBeInTheDocument()
+    expect(screen.getByText('1 weicht ab')).toBeInTheDocument()
+    expect(screen.getByText(/KW 11/)).toBeInTheDocument()
+    expect(screen.getByText(/ab 0:30 h Abweichung/)).toBeInTheDocument()
+    // Der Hilfeplan ohne Abweichung steht nicht da, ebenso wenig der Anteil, der passt.
+    expect(screen.queryByText('Alt, Ben')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Klein, Eva' })).not.toBeInTheDocument()
+    expect(screen.getByText('4:00 h zu wenig geplant')).toBeInTheDocument()
+    expect(screen.getByText('1:00 h zu wenig geplant')).toBeInTheDocument()
+    expect(screen.getByText('Davon 1:00 h keiner Person zugewiesen.')).toBeInTheDocument()
+    expect(screen.getByText('Muster, Max')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Planung der Woche: Max Muster, Anna Becker' })).toBeInTheDocument()
+  })
+
+  it('meldet, wenn alles im Soll ist', async () => {
+    coverage.plans = [coverage.plans[1]]
+    openCoverage()
+    expect(await screen.findByText(/Alles im Soll/)).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('bleibt bei ausgeschalteten Zuteilungen oder ohne Recht leer', async () => {
+    coverageStatus = { status: 409, code: 'allocation.disabled' }
+    openCoverage()
+    await waitFor(() => expect(screen.queryByText('Planung diese Woche')).not.toBeInTheDocument())
+  })
+})
+
 describe('Mitarbeitende im Bereichs-Hub', () => {
   const openPanel = () => renderRoute([{ path: '/hub', element: <AllocationEmployeesPanel institutionId={1} /> }, { path: '*', element: <p>Seite</p> }], '/hub')
 
@@ -374,12 +453,20 @@ describe('Zuteilungen auf der Mitarbeitenden-Seite', () => {
     expect(screen.getByRole('progressbar', { name: /Genehmigt übernommen gegen Kontingent in Nord/ })).toBeInTheDocument()
     expect(screen.getByText('15:00 h übrig')).toBeInTheDocument()
     const plans = screen.getByRole('list', { name: 'Hilfepläne in Nord' })
-    expect(within(plans).getByText('60 %')).toBeInTheDocument()
+    expect(within(plans).getByText(/60 % · 6:00 h/)).toBeInTheDocument()
     // Ein einziger Bereich ist aufgeklappt; die Zeitreihe wird für diese Person angefragt, ohne „Zugeteilt“-Spalte.
     const table = await screen.findByRole('list', { name: 'Zuteilungen je Zeitraum' })
     expect(timelineRequests[0]).toContain('employeeId=7')
     expect(within(table).queryByText('Zugeteilt')).not.toBeInTheDocument()
     expect(within(table).getAllByText('Genehmigt übernommen').length).toBeGreaterThan(0)
+  })
+
+  it('zeigt je Hilfeplan die Wochenplanung, den Balken nur bei Abweichung', async () => {
+    openPanel()
+    const plans = await screen.findByRole('list', { name: 'Hilfepläne in Nord' })
+    expect(await within(plans).findByText('1:00 h zu wenig geplant')).toBeInTheDocument()
+    expect(within(plans).getByText((_, el) => el?.tagName === 'P' && el.textContent === 'Geleistet 4:00 h · Geplant 1:00 h · Soll 6:00 h')).toBeInTheDocument()
+    expect(within(plans).getByRole('progressbar', { name: 'Planung der Woche: Anna Becker' })).toBeInTheDocument()
   })
 
   it('sortiert laufende Hilfepläne nach oben und kommende darunter', async () => {
@@ -436,19 +523,32 @@ describe('Zuteilung auf der Klient:innen-Seite', () => {
     open()
     expect(await screen.findByText('Zuteilung')).toBeInTheDocument()
     const list = screen.getByRole('list', { name: 'Stand ab 01.01.2026' })
-    expect(within(list).getByText('60 %')).toBeInTheDocument()
-    // mit Faktor: zu planen groß, genehmigt daneben (60 % von 12:00 bzw. 10:00 h)
-    expect(within(list).getByText('7:12 h pro Woche')).toBeInTheDocument()
-    expect(within(list).getByText('6:00 h genehmigt')).toBeInTheDocument()
+    expect(within(list).getByText(/60 %/)).toBeInTheDocument()
+    // mit Faktor: Genehmigt und Zu planen stehen einmal im Kopf, je Person nur der Anteil an „zu planen“ (60 % von 12:00 h)
+    expect(screen.getByText(/Genehmigt 10:00 h · Zu planen 12:00 h pro Woche/)).toBeInTheDocument()
+    expect(within(list).getByText(/7:12 h/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Weitere Stände \(1\)/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Bearbeiten/ })).toHaveAttribute('href', '/institutions/1/allocation')
+  })
+
+  it('zeigt wie auf Start, ob genug geplant ist: Gesamt und Person mit Balken bei Abweichung, passende Person in einer Zeile', async () => {
+    use([plan(false)])
+    open()
+    expect(await screen.findByRole('progressbar', { name: 'Planung der Woche: Gesamt' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Planung der Woche: Max Muster' })).toBeInTheDocument()
+    expect(screen.getByText('4:00 h zu wenig geplant')).toBeInTheDocument()
+    expect(screen.getByText('1:00 h zu wenig geplant')).toBeInTheDocument()
+    expect(screen.getByText('davon 1:00 h ohne Zuweisung')).toBeInTheDocument()
+    // Eva Klein passt: eine Zeile ohne Balken
+    expect(screen.queryByRole('progressbar', { name: /Eva Klein/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Passt')).toBeInTheDocument()
   })
 
   it('zeigt ohne Faktor nur die genehmigten Stunden und meldet fehlende Zuteilung', async () => {
     use([plan(false)])
     open()
-    expect(await screen.findByText('6:00 h pro Woche')).toBeInTheDocument()
-    expect(screen.queryByText(/ genehmigt$/)).not.toBeInTheDocument()
+    expect(await screen.findByText(/· 10:00 h pro Woche/)).toBeInTheDocument()
+    expect(screen.queryByText(/Zu planen/)).not.toBeInTheDocument()
   })
 
   it('bleibt ohne Recht oder ohne Hilfepläne leer', async () => {
@@ -462,12 +562,13 @@ describe('Einstellungen der Zuteilungen', () => {
   it('speichert geänderte Werte und kehrt zur Seite zurück', async () => {
     const router = open('/institutions/1/settings')
     await userEvent.click(await screen.findByLabelText(/Planungsfaktor verwenden/))
+    expect(screen.getByRole('group', { name: 'Wochenplanung' })).toBeInTheDocument()
     const vacation = screen.getByLabelText('Geplante Urlaubstage pro Jahr')
     await userEvent.clear(vacation)
     await userEvent.type(vacation, '28')
     await userEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(putSettings).toHaveLength(1))
-    expect(putSettings[0]).toMatchObject({ enabled: true, factorEnabled: true, plannedVacationDays: 28, plannedSickDays: 15, thresholdMinutes: 30 })
+    expect(putSettings[0]).toMatchObject({ enabled: true, factorEnabled: true, plannedVacationDays: 28, plannedSickDays: 15, thresholdMinutes: 30, coverageThresholdMinutes: 30 })
     await waitFor(() => expect(router.state.location.pathname).toBe('/institutions/1'))
   })
 })

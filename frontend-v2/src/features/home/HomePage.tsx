@@ -1,25 +1,23 @@
-import { AlertTriangle, CheckCircle2, CircleAlert, ClipboardList, Plus, type LucideIcon } from 'lucide-react'
+import { ClipboardList, Plus } from 'lucide-react'
 import { entityPath } from '@/app/entity-links'
 import { Fragment } from 'react'
 import { Link } from 'react-router-dom'
 import { hasRole } from '@/auth/roles'
 import { useCurrentUser, type CurrentUser } from '@/auth/useCurrentUser'
-import { CorridorMeter, SollMeter, type MeterStatus } from '@/components/meters'
+import { CorridorMeter, SollMeter } from '@/components/meters'
 import { EmptyState, QueryBoundary } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Panel } from '@/features/clients/OverviewCards'
-import { useClientList } from '@/features/clients/api'
 import { phaseLabel, planProgress, type PhaseTone } from '@/features/clients/planProgress'
-import { loadRecentClientIds } from '@/features/services/recent-clients'
 import { formatDate, formatMinutes } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useClientFavorites, useFavoritePlans, useMyCalendar, type ClientFavorite, type FavoritePlan } from './api'
+import { useClientFavorites, useFavoritePlans, type ClientFavorite, type FavoritePlan } from './api'
 import { WeekPanel } from '@/features/hours/WeekPanel'
-import { MyAllocationsPanel } from '@/features/allocations/MyAllocationsPanel'
+import { MyPlanningPanel } from '@/features/allocations/MyPlanningPanel'
 import { DueTasksPanel, LedInstitutionsPanel } from './TodayPanels'
-import { buildFavoriteRows, quickPickIds, type FavoritePlanGroup } from './favorites'
-import { summarize } from './hours'
+import { buildFavoriteRows, type FavoritePlanGroup } from './favorites'
+import { HoursSummary } from './HoursSummary'
 import { pageWidth } from '@/lib/layout'
 import { Tip } from '@/components/ui/tooltip'
 
@@ -36,174 +34,50 @@ function access(user: CurrentUser | undefined, isAdmin: boolean) {
   }
 }
 
-const today = () => new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
-
-/** Home (`/`): Einstieg in den Arbeitstag mit Schnellaktionen, eigenen Stunden, Favoriten, fälligen Aufgaben, der Woche und (Leitung) Bereichen. */
+/**
+ * Home (`/`): Einstieg in den Arbeitstag. Oben die Woche mit den Stunden von Woche und Monat (volle Breite), darunter links Favoriten und die Planung der Woche,
+ * rechts fällige Aufgaben und (Leitung) Bereiche. Mobil eine Spalte: Woche, Aufgaben, Favoriten, Planung, Bereiche (per `order`, die rechte Spaltenhülle ist dort `contents`).
+ */
 export function HomePage() {
   const { data: user, role } = useCurrentUser()
   const isAdmin = role !== undefined && hasRole(role, 'admin')
   const rights = access(user, isAdmin)
   return (
     <div className={`${pageWidth.wide} space-y-6`}>
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-xl font-semibold break-words">{user ? `Guten Tag, ${user.firstName}` : 'Guten Tag'}</h2>
-            <p className="text-sm text-muted-foreground">{today()}</p>
+      {rights.writesAnywhere && (
+        <div className="flex justify-end max-sm:[&>a]:h-11 max-sm:[&>a]:w-full">
+          <Button asChild>
+            <Link to="/services/new?von=home">
+              <Plus aria-hidden /> Leistung erfassen
+            </Link>
+          </Button>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="order-1 lg:col-span-2 lg:row-start-1">
+          <WeekPanel summary={<HoursSummary employeeId={user?.id} />} />
+        </div>
+        <div className="contents lg:col-start-1 lg:row-start-2 lg:block lg:space-y-6">
+          <div className="order-3">
+            <FavoritesPanel rights={rights} />
           </div>
-          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col-reverse">
-            {rights.writesAnywhere && (
-              <Button asChild className="max-sm:h-11 max-sm:w-full">
-                <Link to="/services/new?von=home">
-                  <Plus aria-hidden /> Leistung erfassen
-                </Link>
-              </Button>
-            )}
+          <div className="order-4">
+            <MyPlanningPanel />
           </div>
         </div>
-        {rights.writesAnywhere && <QuickPicks canWrite={rights.canWrite} />}
-      </header>
-
-      {/* Mobil eine Spalte in der Reihenfolge Stunden, Favoriten, Aufgaben, Woche, Meine Zuteilungen, Bereiche (per `order`, die Spalten-Hüllen sind dort
-          `contents`); ab `lg` Hauptspalte links, Nebenspalte rechts. */}
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div className="contents lg:col-start-2 lg:row-start-1 lg:block lg:space-y-6">
-          <div className="order-1">
-            <MyHoursPanel employeeId={user?.id} />
+        <div className="contents lg:col-start-2 lg:row-start-2 lg:block lg:space-y-6">
+          <div className="order-2">
+            <DueTasksPanel />
           </div>
           {rights.ledInstitutionIds.length > 0 && (
-            <div className="order-6">
+            <div className="order-5">
               <LedInstitutionsPanel institutionIds={rights.ledInstitutionIds} />
             </div>
           )}
         </div>
-        <div className="contents lg:col-start-1 lg:row-start-1 lg:block lg:space-y-6">
-          <div className="order-2">
-            <FavoritesPanel rights={rights} />
-          </div>
-          <div className="order-3">
-            <DueTasksPanel />
-          </div>
-          <div className="order-5">
-            <MyAllocationsPanel />
-          </div>
-        </div>
-        {/* Woche ab `lg` über die volle Breite unter beiden Spalten, damit die sieben Tagesspalten Platz haben. */}
-        <div className="order-4 lg:col-span-2 lg:row-start-2">
-          <WeekPanel />
-        </div>
       </div>
     </div>
-  )
-}
-
-/** Ein Tipp öffnet „Neue Leistung“ mit vorbelegter Klient:in; zuletzt dokumentierte (dieses Gerät) zuerst, dann Favoriten. */
-function QuickPicks({ canWrite }: { canWrite: (institutionId: number) => boolean }) {
-  const clients = useClientList()
-  const favorites = useClientFavorites()
-  if (!clients.data) return null
-  const byId = new Map(clients.data.map((c) => [c.id, c]))
-  const ids = quickPickIds(
-    loadRecentClientIds(),
-    (favorites.data ?? []).map((f) => f.clientId),
-    (id) => {
-      const c = byId.get(id)
-      return c !== undefined && !c.archived && canWrite(c.institution.id)
-    },
-  )
-  if (ids.length === 0) return null
-  return (
-    <div className="space-y-1.5">
-      <p id="quick-picks" className="text-xs font-semibold tracking-wide text-secondary-foreground uppercase">
-        Erfassen für
-      </p>
-      <ul aria-labelledby="quick-picks" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        {ids.map((id) => {
-          const c = byId.get(id)!
-          return (
-            <li key={id} className="min-w-0">
-              <Button asChild variant="outline" className="w-full justify-start sm:w-auto">
-                <Link to={`/services/new?klient=${id}&von=home`} aria-label={`Leistung erfassen für ${c.firstName} ${c.lastName}`}>
-                  <Plus aria-hidden />
-                  <span className="truncate">
-                    {c.firstName} {c.lastName}
-                  </span>
-                </Link>
-              </Button>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
-
-const statusLook: Record<Exclude<MeterStatus, 'neutral'>, { Icon: LucideIcon; text: string }> = {
-  ok: { Icon: CheckCircle2, text: 'text-success' },
-  warn: { Icon: AlertTriangle, text: 'text-warning' },
-  off: { Icon: CircleAlert, text: 'text-destructive' },
-}
-
-function HoursRow({ title, period }: { title: string; period: Parameters<typeof summarize>[0] }) {
-  const s = summarize(period)
-  const hours = (m: number) => m / 60
-  const fmt = (h: number) => formatMinutes(Math.round(h * 60))
-  if (s.target === null) {
-    return (
-      <div className="space-y-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-sm font-semibold">{title}</span>
-          <span className="text-sm font-semibold tabular-nums">{formatMinutes(s.executed)}</span>
-        </div>
-        <p className="text-xs text-muted-foreground">Geleistet, kein Soll</p>
-      </div>
-    )
-  }
-  const look = statusLook[s.status as Exclude<MeterStatus, 'neutral'>]
-  const note = s.difference < 0 ? `noch ${formatMinutes(-s.difference)}` : s.difference > 0 ? `${formatMinutes(s.difference)} über Soll` : 'Soll erreicht'
-  return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="text-sm font-semibold">{title}</span>
-        <span className="text-sm font-semibold tabular-nums">
-          {formatMinutes(s.executed)} <span className="font-normal text-muted-foreground">/ {formatMinutes(s.target)}</span>
-        </span>
-      </div>
-      <SollMeter bare label={`Geleistete Stunden ${title}, Soll bis heute`} value={hours(s.executed)} approved={hours(s.target)} status={s.status} format={fmt} />
-      <p className={cn('flex items-center gap-1 text-xs font-semibold', look.text)}>
-        <look.Icon className="size-3.5" aria-hidden />
-        {note}
-      </p>
-    </div>
-  )
-}
-
-function MyHoursPanel({ employeeId }: { employeeId: number | undefined }) {
-  const query = useMyCalendar(employeeId)
-  return (
-    <Panel title="Meine Stunden" flush>
-      <QueryBoundary query={query} loading={<Skeleton className="m-4 h-28 w-auto" />}>
-        {(cal) => {
-          const noTarget = summarize(cal.thisWeek).target === null && summarize(cal.thisMonth).target === null
-          return (
-            <>
-              <div className="space-y-4 p-4">
-                <HoursRow title="Diese Woche" period={cal.thisWeek} />
-                <HoursRow title="Dieser Monat" period={cal.thisMonth} />
-                <p className="text-xs text-muted-foreground">{noTarget ? 'Kein Kontingent hinterlegt.' : 'Soll jeweils bis heute, Abwesenheiten abgezogen.'}</p>
-              </div>
-              {!noTarget && (
-                <div className="border-t p-2">
-                  <Button asChild variant="ghost" className="h-11 w-full">
-                    <Link to="/utilisation">Auslastung</Link>
-                  </Button>
-                </div>
-              )}
-            </>
-          )
-        }}
-      </QueryBoundary>
-    </Panel>
   )
 }
 

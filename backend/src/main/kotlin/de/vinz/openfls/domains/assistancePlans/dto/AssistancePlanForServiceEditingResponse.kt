@@ -22,8 +22,11 @@ data class AssistancePlanForServiceEditingResponse(
 ) {
     companion object {
         fun from(plan: AssistancePlan): AssistancePlanForServiceEditingResponse {
+            // Korridor-Pläne haben keine Plan-/Zielstunden; ihr Stundentyp hängt am Korridor.
+            val corridorHourType = if (plan.hourMode == AssistancePlanHourMode.CORRIDOR) listOfNotNull(plan.hourCorridor?.hourType) else emptyList()
             val hourTypes = (plan.hours.mapNotNull { it.hourType } +
-                plan.goals.flatMap { goal -> goal.hours.mapNotNull { it.hourType } })
+                plan.goals.flatMap { goal -> goal.hours.mapNotNull { it.hourType } } +
+                corridorHourType)
                 .distinctBy { it.id }
                 .sortedBy { it.title.lowercase() }
                 .map { HourTypeResponse.from(it) }

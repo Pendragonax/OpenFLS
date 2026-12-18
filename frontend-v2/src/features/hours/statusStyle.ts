@@ -10,3 +10,18 @@ export const statusStyle: Record<DayStatus, { Icon: LucideIcon; text: string; ce
   noTarget: { Icon: CircleDashed, text: 'text-muted-foreground', cell: '' },
   none: { Icon: Minus, text: 'text-muted-foreground', cell: '' },
 }
+
+const dayBefore = (date: string) => {
+  const d = new Date(`${date}T12:00:00`)
+  d.setDate(d.getDate() - 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Darstellung eines Tages in der Wochenansicht: ein Rückstand (teilweise/nicht erfüllt) färbt nur heute und gestern. Ältere Tage behalten Icon und Text,
+ * bleiben aber neutral, damit eine Woche mit vielen kleinen Rückständen nicht rot wirkt (die Summe steht im Kopf des Panels).
+ */
+export function weekDayStyle(status: DayStatus, date: string, today: string) {
+  const quiet = (status === 'partial' || status === 'missed') && date < dayBefore(today)
+  return quiet ? { ...statusStyle[status], text: 'text-muted-foreground', cell: '' } : statusStyle[status]
+}

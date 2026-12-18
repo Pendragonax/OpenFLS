@@ -2,7 +2,7 @@ import { Fragment } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatMinutes } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { corridorBounds, hasOwnHours, MONTHS, periodTotal, type HoursMetric, type HoursMode, type HoursModel, type HoursRow } from './hoursModel'
+import { corridorBounds, GRANULARITY_NOUN, hasOwnHours, periodTotal, type HoursMetric, type HoursMode, type HoursModel, type HoursRow } from './hoursModel'
 
 /** 0 und fehlende Werte als „–“, sonst h:mm; negative Werte (überschritten) mit Minuszeichen. */
 export const hoursCell = (value: number | undefined) => (value === undefined || value === 0 ? '–' : formatMinutes(Math.abs(value)).replace(' h', '').replace(/^/, value < 0 ? '−' : ''))
@@ -29,22 +29,29 @@ export function blockRows(model: HoursModel, metric: Metric): HoursRow[] {
 /** Hinweis unter der Tabelle, wenn Ziele ohne eigene Stunden in Genehmigt/Übrig fehlen. */
 export function HiddenGoalsNote({ model, metric }: { model: HoursModel; metric: HoursMetric }) {
   const hidden = metric === 'executed' ? [] : goalsWithoutHours(model)
-  if (hidden.length === 0) return null
-  return <p className="px-4 py-3 text-sm text-muted-foreground">Ziele ohne eigene Stunden: {hidden.map((g) => g.label).join(', ')}</p>
+  const partial = metric !== 'executed' && model.periods.some((p) => p.partial)
+  if (hidden.length === 0 && !partial) return null
+  return (
+    <div className="space-y-1 px-4 py-3 text-sm text-muted-foreground">
+      {hidden.length > 0 && <p>Ziele ohne eigene Stunden: {hidden.map((g) => g.label).join(', ')}</p>}
+      {partial && <p>* Der Plan beginnt oder endet in diesem Zeitraum, Genehmigt gilt nur für die Tage im Plan.</p>}
+    </div>
+  )
 }
 
-/** Desktop und Tablet: Monate als Spalten; eine Kennzahl (oder alle drei Blöcke), Hilfeplan und Ziele als Zeilen, die Ziele immer offen. */
-export function HoursTable({ model, mode, metric, currentMonth }: { model: HoursModel; mode: HoursMode; metric: HoursMetric; currentMonth: number | null }) {
+/** Desktop und Tablet (Monat, Quartal): Zeiträume als Spalten; eine Kennzahl (oder alle drei Blöcke), Hilfeplan und Ziele als Zeilen, die Ziele immer offen. */
+export function HoursTable({ model, mode, metric, currentIndex }: { model: HoursModel; mode: HoursMode; metric: HoursMetric; currentIndex: number | null }) {
   const withTotal = mode === 'month'
-  const dim = (i: number) => currentMonth !== null && i > currentMonth
+  const dim = (i: number) => currentIndex !== null && i > currentIndex
   return (
-    <Table aria-label="Stunden nach Monaten" className="[&_td]:px-2 [&_th]:px-2">
+    <Table aria-label="Stunden nach Monaten und Quartalen" className="[&_td]:px-2 [&_th]:px-2">
       <TableHeader>
         <TableRow>
           <TableHead className="sticky left-0 bg-table-head">Name</TableHead>
-          {MONTHS.map((m, i) => (
-            <TableHead key={m} className={cn('text-right', currentMonth === i && 'text-foreground underline underline-offset-4')}>
-              {m}
+          {model.periods.map((p, i) => (
+            <TableHead key={p.from} className={cn('text-right', currentIndex === i && 'text-foreground underline underline-offset-4')}>
+              {p.label}
+              {p.partial && <span aria-label=" (angebrochen)">*</span>}
             </TableHead>
           ))}
           {withTotal && <TableHead className="text-right">Summe</TableHead>}
@@ -55,7 +62,7 @@ export function HoursTable({ model, mode, metric, currentMonth }: { model: Hours
           <Fragment key={key}>
             {metric === 'all' && (
               <TableRow className="bg-background hover:bg-background">
-                <TableHead colSpan={MONTHS.length + 1 + (withTotal ? 1 : 0)} className="sticky left-0 text-foreground">
+                <TableHead colSpan={model.periods.length + 1 + (withTotal ? 1 : 0)} className="sticky left-0 text-foreground">
                   {title}
                 </TableHead>
               </TableRow>
@@ -65,8 +72,8 @@ export function HoursTable({ model, mode, metric, currentMonth }: { model: Hours
               return (
                 <TableRow key={`${key}-${row.label}`}>
                   <TableCell className="sticky left-0 w-28 max-w-28 bg-card font-medium whitespace-normal">{row.label}</TableCell>
-                  {MONTHS.map((m, i) => (
-                    <TableCell key={m} className={cn('text-right tabular-nums', dim(i) && 'text-muted-foreground', key === 'left' && (row[key][i] ?? 0) < 0 && 'font-medium text-destructive')}>
+                  {model.periods.map((p, i) => (
+                    <TableCell key={p.from} className={cn('text-right tabular-nums', dim(i) && 'text-muted-foreground', key === 'left' && (row[key][i] ?? 0) < 0 && 'font-medium text-destructive')}>
                       {hoursCell(row[key][i])}
                     </TableCell>
                   ))}
@@ -82,10 +89,10 @@ export function HoursTable({ model, mode, metric, currentMonth }: { model: Hours
 }
 
 /**
- * Mobil gedreht: Monate als Zeilen, die gewählte Kennzahl (oder alle drei) als Spalten, für den Hilfeplan oder ein Ziel (Auswahl
+ * Gedreht (mobil und bei Wochen): Zeiträume als Zeilen, die gewählte Kennzahl (oder alle drei) als Spalten, für den Hilfeplan oder ein Ziel (Auswahl
  * darüber). Beim Hilfeplan eines Korridor-Plans zeigt „Genehmigt“ den Korridor als „Untergrenze–Obergrenze“ und „Übrig“ den Rest zur Untergrenze.
  */
-export function HoursMonthList({ model, mode, metric, rowIndex, currentMonth }: { model: HoursModel; mode: HoursMode; metric: HoursMetric; /** -1 = Hilfeplan, sonst Index des Ziels. */ rowIndex: number; currentMonth: number | null }) {
+export function HoursMonthList({ model, mode, metric, rowIndex, currentIndex }: { model: HoursModel; mode: HoursMode; metric: HoursMetric; /** -1 = Hilfeplan, sonst Index des Ziels. */ rowIndex: number; currentIndex: number | null }) {
   const bounds = corridorBounds(model)
   const row = rowIndex < 0 ? model.plan[0] : model.goals[rowIndex]
   if (!row) return null
@@ -97,10 +104,10 @@ export function HoursMonthList({ model, mode, metric, rowIndex, currentMonth }: 
     key === 'approved' && corridorView ? (bounds.till[i] > 0 ? `${hoursCell(bounds.from[i])}–${hoursCell(bounds.till[i])}` : '–') : hoursCell(row[key][i])
   const withTotal = mode === 'month'
   return (
-    <Table aria-label="Stunden nach Monaten" className="max-md:[&_td]:px-2 max-md:[&_th]:px-2">
+    <Table aria-label={`Stunden nach ${GRANULARITY_NOUN[model.granularity]}`} className="max-md:[&_td]:px-2 max-md:[&_th]:px-2">
       <TableHeader>
         <TableRow>
-          <TableHead>Monat</TableHead>
+          <TableHead>{GRANULARITY_NOUN[model.granularity]}</TableHead>
           {columns.map((c) => (
             <TableHead key={c.key} className="text-right">
               {c.title}
@@ -109,11 +116,15 @@ export function HoursMonthList({ model, mode, metric, rowIndex, currentMonth }: 
         </TableRow>
       </TableHeader>
       <TableBody>
-        {MONTHS.map((m, i) => {
-          const future = currentMonth !== null && i > currentMonth
+        {model.periods.map((p, i) => {
+          const future = currentIndex !== null && i > currentIndex
           return (
-            <TableRow key={m} className={cn(future && 'text-muted-foreground')}>
-              <TableCell className={cn('font-medium', currentMonth === i && 'underline underline-offset-4')}>{m}</TableCell>
+            <TableRow key={p.from} className={cn(future && 'text-muted-foreground')}>
+              <TableCell className={cn('font-medium', currentIndex === i && 'underline underline-offset-4')}>
+                {p.label}
+                {p.partial && <span aria-label=" (angebrochen)">*</span>}
+                {p.detail && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{p.detail}</span>}
+              </TableCell>
               {columns.map((c) => (
                 <TableCell key={c.key} className={cn('text-right tabular-nums', c.key === 'left' && (row.left[i] ?? 0) < 0 && 'font-medium text-destructive')}>
                   {cellOf(c.key, i)}

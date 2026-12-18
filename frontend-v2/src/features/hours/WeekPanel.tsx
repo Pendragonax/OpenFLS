@@ -1,5 +1,5 @@
-import { Info } from 'lucide-react'
-import { useState } from 'react'
+import { CalendarClock, ClipboardList, Info } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { hasRole } from '@/auth/roles'
 import { useCurrentUser } from '@/auth/useCurrentUser'
@@ -12,10 +12,10 @@ import { MonthCalendar } from './MonthGrid'
 import { PeriodArrows, WeekView } from './WeekView'
 
 /**
- * Woche statt „Letzte Leistungen“ (Entscheidung Vinzenz): eigene Leistungen je Tag mit Soll/Ist; ein Umschalter im Panel-Titel (Woche | Monat) wechselt auf den Monat, „Heute“ springt zum aktuellen Zeitraum
+ * Woche statt „Letzte Leistungen“ (Entscheidung Vinzenz): je Tag Soll/Ist, eigene Leistungen und Termine sowie alle geplanten Termine der favorisierten Klient:innen und Hilfepläne (Kalenderblöcke); ein Umschalter im Panel-Titel (Woche | Monat) wechselt auf den Monat, „Heute“ springt zum aktuellen Zeitraum
  * (Raster mit Tagesmenü). Blättern und Zustand liegen im Panel. Mit `employeeId` zeigt es eine andere Person (Leitung/Admin, auf der Mitarbeiter:innen-Seite): nur lesend, ohne Fußzeile; Leitungen bekommen den Hinweis, dass Summen alle Bereiche zählen.
  */
-export function WeekPanel({ employeeId }: { employeeId?: number }) {
+export function WeekPanel({ employeeId, summary }: { employeeId?: number; /** Zusammenfassung über dem Zeitraum (Start: Stunden von Woche und Monat). */ summary?: ReactNode }) {
   const { data: user, role } = useCurrentUser()
   const other = employeeId !== undefined && employeeId !== user?.id
   const now = new Date()
@@ -73,6 +73,7 @@ export function WeekPanel({ employeeId }: { employeeId?: number }) {
       }
       flush
     >
+      {summary}
       <p className="px-4 pt-3 text-sm font-semibold" aria-live="polite">
         {label}
       </p>
@@ -84,16 +85,38 @@ export function WeekPanel({ employeeId }: { employeeId?: number }) {
         </div>
       )}
       {other ? (
-        role !== undefined && !hasRole(role, 'admin') && (
-          <p className="flex items-start gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
-            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            Geleistet und Soll zählen alle Bereiche der Person, auch solche, die du nicht leitest. Die Leistungen darunter zeigen nur deine Bereiche.
-          </p>
-        )
+        <>
+          {/* Auf der Seite einer anderen Person: deren Leistungen und Kalender, nicht „Meine“. */}
+          <div className="flex gap-2 border-t p-3 max-sm:[&>a]:flex-1">
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/services?view=all&mitarbeiter=${employeeId}`}>
+                <ClipboardList aria-hidden /> Leistungen
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/planned-services?mitarbeiter=${employeeId}`}>
+                <CalendarClock aria-hidden /> Kalender
+              </Link>
+            </Button>
+          </div>
+          {role !== undefined && !hasRole(role, 'admin') && (
+            <p className="flex items-start gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
+              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Geleistet und Soll zählen alle Bereiche der Person, auch solche, die du nicht leitest. Die Leistungen darunter zeigen nur deine Bereiche.
+            </p>
+          )}
+        </>
       ) : (
-        <div className="border-t p-2">
-          <Button asChild variant="ghost" className="h-11 w-full">
-            <Link to="/services">Meine Leistungen</Link>
+        <div className="flex gap-2 border-t p-3 max-sm:[&>a]:flex-1">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/services">
+              <ClipboardList aria-hidden /> Meine Leistungen
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/planned-services">
+              <CalendarClock aria-hidden /> Kalender
+            </Link>
           </Button>
         </div>
       )}

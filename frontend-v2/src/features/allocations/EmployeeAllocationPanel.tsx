@@ -1,3 +1,4 @@
+import { CheckCircle2 } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/api/errors'
@@ -7,9 +8,10 @@ import { ErrorState } from '@/components/states'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Panel, ToneTag } from '@/features/clients/OverviewCards'
 import { formatDate, formatMinutes } from '@/lib/time'
-import { useEmployeeAllocations, type EmployeeAllocationInstitution } from './api'
+import { useEmployeeAllocations, useEmployeeCoverage, type EmployeeAllocationInstitution, type EmployeeCoverageInstitution } from './api'
 import { runningFirst } from './model'
 import { AllocationTimelineView } from './AllocationTimeline'
+import { CoverageLine } from './CoverageLine'
 import { EmployeeLoadMeter } from './EmployeeLoadMeter'
 
 /**
@@ -19,6 +21,8 @@ import { EmployeeLoadMeter } from './EmployeeLoadMeter'
  */
 export function EmployeeAllocationPanel({ employeeId }: { employeeId: number }) {
   const query = useEmployeeAllocations(employeeId)
+  // Die Wochenplanung ergänzt die Zeilen; fehlt sie (Laden, Fehler, kein Recht), bleibt das Panel wie es ist.
+  const coverage = useEmployeeCoverage(employeeId)
   const { hash } = useLocation()
   const ready = query.isSuccess && query.data.length > 0
   useEffect(() => {
@@ -30,9 +34,15 @@ export function EmployeeAllocationPanel({ employeeId }: { employeeId: number }) 
   return (
     <div id="zuteilungen" className="scroll-mt-20">
       <Panel title="Zuteilung der Hilfepläne" flush>
-        <ul className="divide-y">
+        <ul className="space-y-3 p-3">
           {query.data.map((institution) => (
-            <InstitutionAllocation key={institution.institutionId} employeeId={employeeId} institution={institution} single={query.data.length === 1} />
+            <InstitutionAllocation
+              key={institution.institutionId}
+              employeeId={employeeId}
+              institution={institution}
+              coverage={coverage.data?.find((c) => c.institutionId === institution.institutionId)}
+              single={query.data.length === 1}
+            />
           ))}
         </ul>
       </Panel>
@@ -40,7 +50,7 @@ export function EmployeeAllocationPanel({ employeeId }: { employeeId: number }) 
   )
 }
 
-function InstitutionAllocation({ employeeId, institution, single }: { employeeId: number; institution: EmployeeAllocationInstitution; single: boolean }) {
+function InstitutionAllocation({ employeeId, institution, coverage, single }: { employeeId: number; institution: EmployeeAllocationInstitution; coverage?: EmployeeCoverageInstitution; single: boolean }) {
   const [params] = useSearchParams()
   const open = single || params.get('bereich') === String(institution.institutionId)
   const timeline = (
@@ -48,48 +58,85 @@ function InstitutionAllocation({ employeeId, institution, single }: { employeeId
       <AllocationTimelineView institutionId={institution.institutionId} employeeId={employeeId} paramPrefix={`b${institution.institutionId}-`} />
     </div>
   )
+  const coverageByPlanId = new Map(coverage?.plans.map((p) => [p.assistancePlanId, p]))
+  const factor = institution.factor.applied
+  // Jeder Bereich eine eigene Karte mit grauem Kopf (wie die Zuteilung im Klient:innen-Hub); Zeitreihe und Anteile darunter.
   return (
-    <li className="space-y-4 px-4 py-4">
-      <h4 className="text-sm font-semibold">
+    <li className="overflow-hidden rounded-md border">
+      <h4 className="bg-muted px-4 py-3 text-sm font-semibold">
         <EntityLink target={{ kind: 'institution', id: institution.institutionId }}>{institution.institutionName}</EntityLink>
       </h4>
-      <EmployeeLoadMeter
-        load={institution}
-        factorApplied={institution.factor.applied}
-        name="Heute pro Woche"
-        label={`${institution.factor.applied ? 'Zu planen' : 'Genehmigt übernommen'} gegen Kontingent in ${institution.institutionName}`}
-      />
+      <div className="border-t px-4 py-3">
+        <EmployeeLoadMeter
+          load={institution}
+          factorApplied={factor}
+          quietWhenOk
+          name="Heute pro Woche"
+          label={`${factor ? 'Zu planen' : 'Genehmigt übernommen'} gegen Kontingent in ${institution.institutionName}`}
+        />
+      </div>
       {institution.plans.length > 0 ? (
-        <ul aria-label={`Hilfepläne in ${institution.institutionName}`} className="divide-y rounded-md border">
-          {runningFirst(institution.plans).map((plan) => (
-            <li key={plan.assistancePlanId}>
-              <Link
-                to={`/institutions/${institution.institutionId}/allocation`}
-                className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              >
-                <span className="text-sm font-medium">
+        <ul aria-label={`Hilfepläne in ${institution.institutionName}`} className="divide-y border-t">
+          {runningFirst(institution.plans).map((plan) => {
+            const week = coverageByPlanId.get(plan.assistancePlanId)
+            const name = (
+              <span className="min-w-0 text-sm">
+                <Link to={`/institutions/${institution.institutionId}/allocation`} className="font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                   {plan.clientLastname}, {plan.clientFirstname}
-                  <span className="font-normal text-muted-foreground tabular-nums"> · {formatDate(plan.start)} – {formatDate(plan.end)}</span>
+                </Link>{' '}
+                <span className="text-muted-foreground tabular-nums">
+                  · {plan.percent} % · {formatMinutes(factor ? plan.plannedWeeklyMinutes : plan.approvedWeeklyMinutes)}
+                  <span className="sr-only"> pro Woche</span>
                 </span>
-                <span className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                  {plan.phase === 'UPCOMING' && <ToneTag tone="neutral">Geplant</ToneTag>}
-                  <span className="font-semibold">{plan.percent} %</span>
-                  <span className="text-muted-foreground">
-                    {formatMinutes(plan.approvedWeeklyMinutes)} pro Woche · seit {formatDate(plan.validFrom)}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
+              </span>
+            )
+            return (
+              <li key={plan.assistancePlanId}>
+                {week && week.status !== 'OK' ? (
+                  <div className="px-4 py-3">
+                    <CoverageLine figures={week} name={name} label={`Planung der Woche: ${plan.clientFirstname} ${plan.clientLastname}`} />
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2">
+                    {name}
+                    <span className="flex shrink-0 items-center gap-2 text-xs">
+                      {week ? (
+                        <>
+                          <span className="text-muted-foreground tabular-nums">
+                            <span className="sr-only">
+                              Geleistet {formatMinutes(week.doneMinutes)}, geplant {formatMinutes(week.openMinutes)}, Soll {formatMinutes(week.targetMinutes)}
+                            </span>
+                            <span aria-hidden>
+                              {formatMinutes(week.doneMinutes + week.openMinutes).replace(' h', '')} / {formatMinutes(week.targetMinutes)}
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-success">
+                            <CheckCircle2 className="size-3.5" aria-hidden /> Passt
+                          </span>
+                        </>
+                      ) : plan.phase === 'UPCOMING' ? (
+                        <>
+                          <ToneTag tone="neutral">Geplant</ToneTag>
+                          <span className="text-muted-foreground tabular-nums">ab {formatDate(plan.start)}</span>
+                        </>
+                      ) : null}
+                    </span>
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">Keine Hilfepläne zugeteilt.</p>
+        <p className="border-t px-4 py-3 text-sm text-muted-foreground">Keine Hilfepläne zugeteilt.</p>
       )}
-      {open ? (
-        timeline
-      ) : (
-        <Disclosure title="Zeitreihe anzeigen">{timeline}</Disclosure>
-      )}
+      <div className="border-t p-3">
+        {open ? (
+          timeline
+        ) : (
+          <Disclosure title="Zeitreihe anzeigen">{timeline}</Disclosure>
+        )}
+      </div>
     </li>
   )
 }

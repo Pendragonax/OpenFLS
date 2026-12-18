@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { renderRoute } from '@/test/renderRoute'
 import { server } from '@/test/server'
+import type { ServiceListItem } from '@/features/services/api'
 import { toDateString } from '@/lib/time'
 import { calendarEnd, dayStatus, isoWeek, monthSummary, monthWeeks, shiftMonth, shiftWeek, weekDays, weekQueryEnd, weekStart, type CalendarDay } from './calendar'
 import { WeekPanel } from './WeekPanel'
@@ -27,6 +28,19 @@ const month = toDateString(now).slice(0, 7)
 const d = (n: number) => `${month}-${String(n).padStart(2, '0')}`
 
 let days: CalendarDay[]
+let planned: unknown[]
+let favoriteClients: { clientId: number }[]
+
+/** Kalender-Antwort der eigenen Woche: die Leistungen der Testliste (Listenform) plus optionale Planungen. */
+const calendarOf = (list: ServiceListItem[], planned: unknown[] = []) => ({
+  weekStart: '',
+  weekEnd: '',
+  plannedServices: planned,
+  services: list.map((s) => ({
+    id: s.id, start: s.start, end: s.end, title: s.title, clientId: s.client.id, clientName: `${s.client.lastName}, ${s.client.firstName}`, assistancePlanId: 20,
+    institutionId: s.institution.id, employeeId: s.employee.id, employeeName: `${s.employee.firstname} ${s.employee.lastname}`, plannedServiceId: null,
+  })),
+})
 let services: unknown[]
 let absences: { method: string; url: string; body?: unknown }[]
 
@@ -34,6 +48,8 @@ beforeEach(() => {
   days = [day(d(1), 300, 300), day(d(2), 120, 300), day(d(3), 0, 0, true), day(d(4), 60, 0, true)]
   absences = []
   services = []
+  planned = []
+  favoriteClients = []
   server.use(
     http.get('*/api/user', () => HttpResponse.json({ id: 7, firstName: 'Erika', lastName: 'Muster', access: { role: 3 }, permissions: [] })),
     http.get('*/api/contingents/evaluations/employee/7/:end', () => HttpResponse.json({ employeeId: 7, days, today: period, thisWeek: period, thisMonth: period })),
@@ -42,6 +58,9 @@ beforeEach(() => {
       return HttpResponse.json({ employeeId: 7, absenceDates: [] })
     }),
     http.get('*/api/services/employee/7/:from/:to', () => HttpResponse.json(services)),
+    http.get('*/api/planned_services/calendar/me/:date', () => HttpResponse.json(calendarOf(services as ServiceListItem[], planned))),
+    http.get('*/api/client_dashboards/favorites', () => HttpResponse.json(favoriteClients)),
+    http.get('*/api/assistance_plans/favorites/preview', () => HttpResponse.json([])),
     http.delete('*/api/absences/:date', ({ request }) => {
       absences.push({ method: 'DELETE', url: request.url })
       return new HttpResponse(null, { status: 200 })
@@ -135,10 +154,12 @@ describe('Wochenansicht', () => {
     open()
     expect(await screen.findByText(`Diese Woche · KW ${isoWeek(monday)}`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Woche' })).toHaveAttribute('aria-pressed', 'true')
-    const entries = await screen.findAllByRole('link', { name: /Klient, Max/ })
-    expect(entries[0]).toHaveAttribute('href', '/services/11')
+    const entries = await screen.findAllByRole('button', { name: /Klient, Max/ })
     expect(entries[0]).toHaveTextContent('Titel 11')
     expect(entries[0]).toHaveTextContent('09:00–10:30')
+    await userEvent.click(entries[0])
+    expect(await screen.findByRole('menuitem', { name: 'Leistung ansehen' })).toHaveAttribute('href', '/services/11')
+    await userEvent.keyboard('{Escape}')
     expect(screen.getAllByRole('button', { name: new RegExp(`${week[0].slice(8, 10)}\\.\\d{2}\\.\\d{4}: teilweise erfüllt|nicht erfüllt`) }).length).toBeGreaterThan(0)
   })
 
@@ -161,6 +182,34 @@ describe('Wochenansicht', () => {
     const heads = await screen.findAllByRole('button', { name: new RegExp(`^[A-Za-zä]+, ${week[2].slice(8, 10)}\\.`) })
     await userEvent.click(heads[0])
     expect(await screen.findByRole('menuitem', { name: 'Leistung erfassen' })).toHaveAttribute('href', `/services/new?date=${week[2]}&von=home`)
+  })
+})
+
+describe('Wochenansicht mit geplanten Terminen', () => {
+  const monday = weekStart(toDateString(now))
+  const week = weekDays(monday)
+  const plan = (id: number, clientId: number, over: Record<string, unknown> = {}) => ({
+    id, seriesId: id, date: week[1], start: `${week[1]}T10:00:00`, end: `${week[1]}T11:00:00`, status: 'OPEN', missed: false, title: `Plan ${id}`,
+    clientId, clientName: `Name ${clientId}`, assistancePlanId: 20, institutionId: 1, assignedEmployeeId: null, assignedEmployeeName: null,
+    takenOverServiceId: null, takenOverByEmployeeId: null, takenOverByEmployeeName: null, ...over,
+  })
+
+  it('zeigt Termine favorisierter Klient:innen mit Aktionen und lässt fremde Termine anderer Klient:innen weg', async () => {
+    favoriteClients = [{ clientId: 5 }]
+    planned = [plan(1, 5), plan(2, 6), plan(3, 5, { status: 'CANCELLED' }), plan(4, 6, { start: `${week[1]}T12:00:00`, end: `${week[1]}T13:00:00`, assignedEmployeeId: 7, assignedEmployeeName: 'Erika Muster' })]
+    open()
+    await userEvent.click((await screen.findAllByRole('button', { name: /Name 5: Plan 1/ }))[0])
+    expect(await screen.findByRole('menuitem', { name: 'Übernehmen' })).toHaveAttribute('href', '/planned-services/1/take-over?von=home')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getAllByRole('button', { name: /Name 6: Plan 4/ }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /Plan 2/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Plan 3/ })).not.toBeInTheDocument()
+  })
+
+  it('zeigt keine Zeile Geleistet/Soll mehr, die steht in „Meine Stunden“', async () => {
+    open()
+    await screen.findByText(`Diese Woche · KW ${isoWeek(monday)}`)
+    expect(screen.queryByText(/^Geleistet/)).not.toBeInTheDocument()
   })
 })
 
@@ -206,5 +255,17 @@ describe('Kalender-Bausteine', () => {
     const s = monthSummary([day('2026-11-30', 60, 60), day('2026-12-01', 90, 60), day('2026-12-02', 0, 0, true)], '2026-12', 95)
     expect(s.executed).toBe(90)
     expect(s.counts).toEqual({ met: 1, absent: 1 })
+  })
+})
+
+describe('weekDayStyle', () => {
+  it('färbt Rückstände nur für heute und gestern, ältere Tage bleiben neutral mit Icon', async () => {
+    const { weekDayStyle, statusStyle } = await import('./statusStyle')
+    expect(weekDayStyle('missed', '2026-12-18', '2026-12-18')).toBe(statusStyle.missed)
+    expect(weekDayStyle('partial', '2026-12-17', '2026-12-18')).toBe(statusStyle.partial)
+    expect(weekDayStyle('missed', '2026-12-16', '2026-12-18')).toMatchObject({ Icon: statusStyle.missed.Icon, cell: '', text: 'text-muted-foreground' })
+    expect(weekDayStyle('met', '2026-12-14', '2026-12-18')).toBe(statusStyle.met)
+    // Monatsgrenze: gestern ist der 30.11.
+    expect(weekDayStyle('missed', '2026-11-30', '2026-12-01')).toBe(statusStyle.missed)
   })
 })

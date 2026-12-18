@@ -20,13 +20,16 @@ import { DraftNotice } from '@/components/draft-notice'
 import { useIsLg } from '@/hooks/useBreakpoint'
 import { formatDate } from '@/lib/time'
 import { useClientDayEntries, useClientForEditing, useSaveService, useSponsorNames, type ClientListItem, type EditingPlan, type InstitutionOption, type ServiceDetail } from './api'
-import { ClientPicker } from './ClientPicker'
+import { PersonPicker, personName } from '@/components/person-picker'
 import { isOutsidePlan, selectablePlans } from './plans'
 import { loadRecentClientIds, rememberClient } from './recent-clients'
 import { endMinutes, MAX_CLOCK_MINUTES, serviceSchema, toServiceInput, type ServiceFormInput, type ServiceFormOutput } from './schema'
 import { DayEntriesList, HoursLeftTable } from './ServiceInfoBlocks'
 import { clock, overlapMinutes, parseTimepoint } from './overlap'
 import { savedToast } from '@/lib/toasts'
+import { toast } from 'sonner'
+import { takeOverInput } from '@/features/planned-services/takeOver'
+import { useTakeOverPlannedService } from '@/features/planned-services/api'
 import { listPath } from './ServiceFormPage'
 import { clientFromHub } from './ServiceFormPage'
 import { defaultsFor } from './serviceFormModel'
@@ -45,19 +48,28 @@ export interface ServiceFormProps {
   clients: ClientListItem[]
   institutions: InstitutionOption[]
   permissions: { institutionId: number; writeEntries: boolean }[]
+  /** Übernahme einer geplanten Leistung: `service` ist die Vorbelegung (id 0); Klient:in und Hilfeplan sind fest, gespeichert wird über die Planung. */
+  takeOver?: { plannedServiceId: number; /** Die Planung hat keine Uhrzeit: Von und Bis starten leer. */ untimed?: boolean }
 }
 
-export function ServiceForm({ service, returnTo, clients, institutions, permissions }: ServiceFormProps) {
+export function ServiceForm({ service, returnTo, clients, institutions, permissions, takeOver }: ServiceFormProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const isLg = useIsLg()
-  const save = useSaveService()
+  const saveService = useSaveService()
+  const takeOverService = useTakeOverPlannedService(takeOver?.plannedServiceId ?? 0)
+  const save = takeOver ? takeOverService : saveService
   const sponsors = useSponsorNames()
   const [saved, setSaved] = useState<ServiceDetail | null>(null)
   const [recentIds, setRecentIds] = useState<number[]>(() => loadRecentClientIds())
   const afterSave = useRef<'list' | 'next'>('list')
-  const isEdit = service !== null
+  const isEdit = service !== null && !takeOver
+  function initialValues() {
+    const initial = defaultsFor(service, searchParams.get('date'), clientFromHub(searchParams))
+    return takeOver?.untimed ? { ...initial, start: null, end: null } : initial
+  }
+  const lockedClient = isEdit || takeOver !== undefined
 
   const {
     register,
@@ -70,12 +82,13 @@ export function ServiceForm({ service, returnTo, clients, institutions, permissi
   } = useForm<ServiceFormInput, unknown, ServiceFormOutput>({
     resolver: zodResolver(serviceSchema),
     mode: 'onTouched',
-    defaultValues: defaultsFor(service, searchParams.get('date'), clientFromHub(searchParams)),
+    defaultValues: initialValues(),
   })
   const values = useWatch({ control }) as ServiceFormInput
   const clientId = values.clientId ? Number(values.clientId) : null
   const clientQuery = useClientForEditing(clientId)
   const client = clientQuery.data
+  const clientOptions = useMemo(() => clients.filter((c) => !c.archived).map((c) => ({ id: c.id, name: personName(c) })), [clients])
 
   // Nur Bereiche, in denen die Person dokumentieren darf (beim Bearbeiten bleibt der bisherige Bereich sichtbar).
   const institutionOptions = useMemo(() => {
@@ -186,13 +199,13 @@ export function ServiceForm({ service, returnTo, clients, institutions, permissi
   }, [saved, isEdit, location.key, navigate, returnTo])
 
   const onSubmit = handleSubmit((v) => {
-    save.mutate(
-      { id: service?.id, ...toServiceInput(v) },
-      {
-        onSuccess: (result) => {
+    const input = toServiceInput(v)
+    const options = {
+        onSuccess: (result: ServiceDetail) => {
           rememberClient(Number(v.clientId))
           setRecentIds(loadRecentClientIds())
-          savedToast('Leistung', isEdit)
+          if (takeOver) toast.success('Geplante Leistung übernommen.')
+          else savedToast('Leistung', isEdit)
           if (afterSave.current === 'next') {
             // Weitere Leistung: Datum, Klient:in, Bereich, Hilfeplan und Stundentyp bleiben; Beginn = bisheriges Ende.
             reset({
@@ -211,8 +224,9 @@ export function ServiceForm({ service, returnTo, clients, institutions, permissi
             setSaved(result)
           }
         },
-      },
-    )
+    }
+    if (takeOver) takeOverService.mutate(takeOverInput(input), options)
+    else saveService.mutate({ id: service?.id, ...input }, options)
   })
 
   const clientError = errors.clientId?.message
@@ -371,7 +385,7 @@ export function ServiceForm({ service, returnTo, clients, institutions, permissi
     </div>
   )
 
-  const moreButton = !isEdit && (
+  const moreButton = !isEdit && !takeOver && (
     <Button
       type="submit"
       variant="outline"
@@ -453,18 +467,19 @@ export function ServiceForm({ service, returnTo, clients, institutions, permissi
             </Section>
 
             <Section n={2} title="Wer und wo">
-              <FormField id="clientId" label="Klient:in" required error={clientError} hint={isEdit ? 'Die Klient:in kann nachträglich nicht geändert werden.' : undefined}>
-                {isEdit ? (
+              <FormField id="clientId" label="Klient:in" required error={clientError} hint={lockedClient ? 'Die Klient:in kann nachträglich nicht geändert werden.' : undefined}>
+                {lockedClient ? (
                   <p id="clientId" className="flex h-11 items-center rounded-md border border-input bg-muted px-3 text-base md:h-9 md:text-sm">
                     {client ? `${client.lastName}, ${client.firstName}` : '…'}
                   </p>
                 ) : (
-                  <ClientPicker
+                  <PersonPicker
                     id="clientId"
-                    clients={clients}
+                    options={clientOptions}
                     value={clientId}
                     onChange={selectClient}
-                    recentIds={recentIds}
+                    quick={{ label: 'Zuletzt', ids: recentIds }}
+                    noResults="Keine Klient:in gefunden."
                     invalid={!!clientError}
                     describedBy={clientError ? 'clientId-error' : undefined}
                   />

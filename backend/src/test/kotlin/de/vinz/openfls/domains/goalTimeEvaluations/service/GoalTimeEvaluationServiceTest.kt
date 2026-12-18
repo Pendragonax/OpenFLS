@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import de.vinz.openfls.domains.permissions.service.AccessService
 import org.mockito.kotlin.whenever
 import java.time.LocalDate
 
@@ -21,6 +22,7 @@ class GoalTimeEvaluationServiceTest {
 
     private val serviceService: ServiceService = mock()
     private val assistancePlanService: AssistancePlanService = mock()
+    private val accessService: AccessService = mock()
     private lateinit var service: GoalTimeEvaluationService
 
     private val corridorHourType = HourType(id = 7, title = "FL", price = 5.0)
@@ -28,7 +30,8 @@ class GoalTimeEvaluationServiceTest {
 
     @BeforeEach
     fun setUp() {
-        service = GoalTimeEvaluationService(serviceService, assistancePlanService)
+        service = GoalTimeEvaluationService(serviceService, assistancePlanService, GoalTimeEvaluationAccess(accessService))
+        whenever(accessService.isAdmin()).thenReturn(true)
         whenever(serviceService.getAllEntitiesByAssistancePlanIdAndStartBetween(any(), any(), any()))
             .thenReturn(emptyList())
     }

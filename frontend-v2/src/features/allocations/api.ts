@@ -33,6 +33,8 @@ export interface AllocationSettings {
   plannedSickDays: number
   /** Wochenminuten. */
   thresholdMinutes: number
+  /** Wochenminuten: Abweichung der Wochenplanung, ab der ein Anteil als zu wenig bzw. zu viel geplant gilt. */
+  coverageThresholdMinutes: number
 }
 
 export interface AllocationPlanRow {
@@ -269,6 +271,94 @@ export function useEmployeeAllocations(employeeId: number) {
   return useQuery({
     queryKey: [...allocationsKey, 'employee', employeeId],
     queryFn: () => apiFetch<EmployeeAllocationInstitution[]>(`/api/allocations/employee/${employeeId}`),
+    enabled: employeeId > 0,
+    retry: false,
+  })
+}
+
+export type AllocationCoverageStatus = 'OK' | 'UNDER' | 'OVER'
+
+/** Wochenplanung eines Anteils in Minuten: Soll, Geleistet, offen Geplantes (nur Termine mit Uhrzeit) und Differenz. */
+export interface CoverageFigures {
+  targetMinutes: number
+  doneMinutes: number
+  openMinutes: number
+  /** Offene Termine ohne Uhrzeit: ohne Dauer, nicht in `openMinutes`. */
+  openWithoutTimeCount: number
+  differenceMinutes: number
+  status: AllocationCoverageStatus
+}
+
+export interface AllocationCoverageShare extends CoverageFigures {
+  employeeId: number
+  firstName: string
+  lastName: string
+  percent: number
+}
+
+export interface AllocationCoveragePlan extends CoverageFigures {
+  assistancePlanId: number
+  clientId: number
+  clientFirstname: string
+  clientLastname: string
+  start: string
+  end: string
+  /** Davon keiner Person zugewiesen. */
+  unassignedOpenMinutes: number
+  shares: AllocationCoverageShare[]
+}
+
+export interface AllocationCoverage {
+  institutionId: number
+  weekStart: string
+  weekEnd: string
+  thresholdMinutes: number
+  plans: AllocationCoveragePlan[]
+}
+
+export interface EmployeeCoveragePlan extends CoverageFigures {
+  assistancePlanId: number
+  clientId: number
+  clientFirstname: string
+  clientLastname: string
+  start: string
+  end: string
+  percent: number
+}
+
+export interface EmployeeCoverageInstitution {
+  institutionId: number
+  institutionName: string
+  weekStart: string
+  weekEnd: string
+  thresholdMinutes: number
+  plans: EmployeeCoveragePlan[]
+}
+
+/** Wochenplanung des Bereichs (diese Woche); 403 ohne Leitung, 409 `allocation.disabled`. */
+export function useAllocationCoverage(institutionId: number) {
+  return useQuery({
+    queryKey: [...allocationsKey, 'coverage', institutionId],
+    queryFn: () => apiFetch<AllocationCoverage>(`/api/allocations/institution/${institutionId}/coverage`),
+    enabled: institutionId > 0,
+    retry: false,
+  })
+}
+
+/** Eigene Wochenplanung der angemeldeten Person (nur eigene Anteile). */
+export function useMyCoverage() {
+  return useQuery({
+    queryKey: [...allocationsKey, 'coverage', 'me'],
+    queryFn: () => apiFetch<EmployeeCoverageInstitution[]>('/api/allocations/me/coverage'),
+    retry: false,
+  })
+}
+
+/** Wochenplanung einer Person für Leitung (ihre Bereiche) und Admins; andere Personen bekommen 403. */
+export function useEmployeeCoverage(employeeId: number) {
+  return useQuery({
+    queryKey: [...allocationsKey, 'coverage', 'employee', employeeId],
+    queryFn: () => apiFetch<EmployeeCoverageInstitution[]>(`/api/allocations/employee/${employeeId}/coverage`),
     enabled: employeeId > 0,
     retry: false,
   })

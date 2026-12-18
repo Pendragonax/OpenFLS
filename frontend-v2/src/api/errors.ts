@@ -7,13 +7,16 @@ export class ApiError extends Error {
   readonly status: number
   readonly code?: string
   readonly detail?: string
+  /** Weitere Felder des JSON-Fehlerkörpers (z. B. `dates` bei Terminkonflikten). */
+  readonly data?: Record<string, unknown>
 
-  constructor(status: number, options: { code?: string; detail?: string } = {}) {
+  constructor(status: number, options: { code?: string; detail?: string; data?: Record<string, unknown> } = {}) {
     super(`HTTP ${status}${options.code ? ` ${options.code}` : ''}`)
     this.name = 'ApiError'
     this.status = status
     this.code = options.code
     this.detail = options.detail
+    this.data = options.data
   }
 }
 
@@ -34,6 +37,9 @@ export const codeMessages: Record<string, string> = {
   'allocation.plan_not_editable': 'Der Hilfeplan ist beendet oder die Klient:in archiviert. Zuteilungen sind nicht mehr änderbar.',
   'allocation.disabled': 'Zuteilungen sind für diesen Bereich ausgeschaltet.',
   'allocation.absence_days': 'Urlaubs- und Krankheitstage müssen zusammen unter den Arbeitstagen des Jahres liegen.',
+  'planned_service.overlap': 'Die Planung überschneidet sich mit anderen geplanten Leistungen der Klient:in.',
+  'planned_service.taken_over': 'Der Termin wurde bereits übernommen und kann nicht mehr geändert werden.',
+  'planned_service.cancelled': 'Der Termin ist abgesagt. Bitte zuerst reaktivieren.',
   'delete.in_use': 'Löschen nicht möglich: Es sind noch Daten damit verknüpft.',
 }
 

@@ -2,6 +2,7 @@ package de.vinz.openfls.domains.allocations
 
 import de.vinz.openfls.common.web.ExceptionResponseService
 import de.vinz.openfls.common.web.PerformanceLoggingService
+import de.vinz.openfls.domains.allocations.dto.AllocationCoverageResult
 import de.vinz.openfls.domains.allocations.dto.AllocationDeleteResult
 import de.vinz.openfls.domains.allocations.dto.ClientAllocationResult
 import de.vinz.openfls.domains.allocations.dto.AllocationGranularity
@@ -11,6 +12,8 @@ import de.vinz.openfls.domains.allocations.dto.AllocationSaveRequest
 import de.vinz.openfls.domains.allocations.dto.AllocationSaveResult
 import de.vinz.openfls.domains.allocations.dto.AllocationTimelineResult
 import de.vinz.openfls.domains.allocations.dto.EmployeeAllocationResult
+import de.vinz.openfls.domains.allocations.dto.EmployeeCoverageResult
+import de.vinz.openfls.domains.allocations.service.AllocationCoverageService
 import de.vinz.openfls.domains.allocations.service.AllocationEmployeeViewService
 import de.vinz.openfls.domains.allocations.service.AllocationEvaluationService
 import de.vinz.openfls.domains.allocations.service.AllocationService
@@ -33,6 +36,7 @@ class AllocationController(
     private val allocationService: AllocationService,
     private val evaluationService: AllocationEvaluationService,
     private val employeeViewService: AllocationEmployeeViewService,
+    private val coverageService: AllocationCoverageService,
     private val performanceLoggingService: PerformanceLoggingService
 ) {
 
@@ -80,6 +84,29 @@ class AllocationController(
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
         } finally {
             performanceLoggingService.logPerformance("getTimeline", startMs, logger)
+        }
+    }
+
+    /** Wochenplanung (Soll gegen Geleistet und offen Geplantes) des Bereichs; `week` ist ein beliebiger Tag der Woche, Standard heute. */
+    @GetMapping("institution/{institutionId}/coverage")
+    fun getCoverage(
+        @PathVariable institutionId: Long,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) week: LocalDate?
+    ): Any {
+        // performance
+        val startMs = System.currentTimeMillis()
+
+        return try {
+            when (val result = coverageService.getCoverageByInstitutionId(institutionId, week)) {
+                is AllocationCoverageResult.Success -> ResponseEntity.ok(result.coverage)
+                AllocationCoverageResult.InstitutionNotFound -> notFound("institution not found")
+                AllocationCoverageResult.Forbidden -> forbidden("no permission to read the allocations of this institution")
+                AllocationCoverageResult.Disabled -> disabled()
+            }
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getCoverage", startMs, logger)
         }
     }
 
@@ -190,6 +217,41 @@ class AllocationController(
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)
         } finally {
             performanceLoggingService.logPerformance("getOwn", startMs, logger)
+        }
+    }
+
+    @GetMapping("me/coverage")
+    fun getOwnCoverage(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) week: LocalDate?): Any {
+        // performance
+        val startMs = System.currentTimeMillis()
+
+        return try {
+            ResponseEntity.ok(coverageService.getCoverageOfCurrentEmployee(week))
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getOwnCoverage", startMs, logger)
+        }
+    }
+
+    @GetMapping("employee/{employeeId}/coverage")
+    fun getCoverageByEmployeeId(
+        @PathVariable employeeId: Long,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) week: LocalDate?
+    ): Any {
+        // performance
+        val startMs = System.currentTimeMillis()
+
+        return try {
+            when (val result = coverageService.getCoverageByEmployeeId(employeeId, week)) {
+                is EmployeeCoverageResult.Success -> ResponseEntity.ok(result.institutions)
+                EmployeeCoverageResult.EmployeeNotFound -> notFound("employee not found")
+                EmployeeCoverageResult.Forbidden -> forbidden("no permission to read the allocations of this employee")
+            }
+        } catch (ex: Exception) {
+            ExceptionResponseService.getExceptionResponseEntity(ex, logger)
+        } finally {
+            performanceLoggingService.logPerformance("getCoverageByEmployeeId", startMs, logger)
         }
     }
 

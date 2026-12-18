@@ -24,14 +24,8 @@ export function AllocationHubPanel({ institutionId }: { institutionId: number })
 }
 
 function Content({ institutionId, overview }: { institutionId: number; overview: AllocationOverview }) {
-  const { summary, plans, factor } = overview
+  const { plans, factor } = overview
   const openPlans = plans.filter((p) => p.status !== 'ASSIGNED' && p.phase !== 'ENDED')
-  const figures = [
-    { label: 'Ohne Zuteilung', value: summary.plansWithoutAllocation },
-    { label: 'Ungültig', value: summary.plansInvalid },
-    { label: 'Kontingent übrig', value: summary.employeesFree },
-    { label: 'Überschritten', value: summary.employeesOver },
-  ]
   return (
     <Panel
       title="Zuteilung der Hilfepläne"
@@ -49,18 +43,10 @@ function Content({ institutionId, overview }: { institutionId: number; overview:
           Planungsfaktor {factor.factor.toLocaleString('de-DE', { maximumFractionDigits: 2 })} für {factor.year}
         </p>
       )}
-      <dl className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-        {figures.map((f) => (
-          <div key={f.label} className="bg-card p-4">
-            <dd className="text-2xl font-semibold tabular-nums">{f.value}</dd>
-            <dt className="text-sm text-muted-foreground">{f.label}</dt>
-          </div>
-        ))}
-      </dl>
-      {openPlans.length === 0 && summary.employeesOver === 0 && summary.employeesFree === 0 ? (
-        <p className="flex items-center gap-2 border-t p-4 text-sm">
+      {openPlans.length === 0 ? (
+        <p className="flex items-center gap-2 p-4 text-sm">
           <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
-          Alles zugeteilt: Alle laufenden Hilfepläne sind verteilt, die Kontingente passen.
+          Alles zugeteilt: Alle laufenden Hilfepläne sind verteilt.
         </p>
       ) : null}
       {openPlans.length > 0 && (
@@ -96,21 +82,35 @@ export function AllocationEmployeesPanel({ institutionId }: { institutionId: num
     .filter((e) => !e.archived)
     .sort((a, b) => statusOrder[a.status] - statusOrder[b.status] || a.lastName.localeCompare(b.lastName, 'de') || a.firstName.localeCompare(b.firstName, 'de'))
   if (rows.length === 0) return null
+  const over = rows.filter((e) => e.status === 'OVER').length
+  const free = rows.filter((e) => e.status === 'FREE').length
   return (
-    <Panel title="Zuteilung je Mitarbeiter:in heute" flush>
+    <Panel
+      title="Zuteilung je Mitarbeiter:in heute"
+      flush
+      action={
+        over + free > 0 ? (
+          <span className="flex flex-wrap items-center justify-end gap-1">
+            {over > 0 && <ToneTag tone="off">{over} überschritten</ToneTag>}
+            {free > 0 && <ToneTag tone="warn">{free} mit Kontingent übrig</ToneTag>}
+          </span>
+        ) : undefined
+      }
+    >
       <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-        Stunden pro Woche heute · Balken: {factor.applied ? 'zu planen' : 'genehmigt übernommen'} · Marke: Kontingent
+        Stunden pro Woche heute · Balken (nur bei Abweichung): {factor.applied ? 'zu planen' : 'genehmigt übernommen'} · Marke: Kontingent
       </p>
       <ul className="divide-y">
         {rows.map((e) => (
           <li key={e.employeeId}>
             <Link
               to={`/employees/${e.employeeId}?bereich=${institutionId}#zuteilungen`}
-              className="block px-4 py-3 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="block px-4 py-2.5 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <EmployeeLoadMeter
                 load={e}
                 factorApplied={factor.applied}
+                quietWhenOk
                 name={
                   <span className="inline-flex items-center gap-1">
                     {e.lastName}, {e.firstName}

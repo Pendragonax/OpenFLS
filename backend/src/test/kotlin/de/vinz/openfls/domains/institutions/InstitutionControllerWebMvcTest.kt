@@ -160,7 +160,7 @@ class InstitutionControllerWebMvcTest {
     fun getAllocationSettings_leader_returnsSettings() {
         given(accessService.isLeader(7L)).willReturn(true)
         given(institutionService.getAllocationSettingsById(7L))
-            .willReturn(InstitutionAllocationSettingsResponse(true, true, 30, 15, 30))
+            .willReturn(InstitutionAllocationSettingsResponse(true, true, 30, 15, 30, 30))
 
         val result = mockMvc.get("/api/institutions/7/allocation_settings").andReturn()
 
@@ -212,7 +212,7 @@ class InstitutionControllerWebMvcTest {
     fun updateAllocationSettings_leader_returnsUpdatedSettings() {
         given(accessService.isLeader(7L)).willReturn(true)
         given(institutionService.updateAllocationSettings(eq(7L), any()))
-            .willReturn(InstitutionAllocationSettingsUpdateResult.Success(InstitutionAllocationSettingsResponse(false, true, 30, 15, 60)))
+            .willReturn(InstitutionAllocationSettingsUpdateResult.Success(InstitutionAllocationSettingsResponse(false, true, 30, 15, 60, 30)))
 
         val result = mockMvc.put("/api/institutions/7/allocation_settings") {
             contentType = MediaType.APPLICATION_JSON

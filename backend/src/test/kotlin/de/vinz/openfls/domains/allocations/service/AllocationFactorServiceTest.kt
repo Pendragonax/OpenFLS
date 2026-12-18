@@ -9,7 +9,7 @@ class AllocationFactorServiceTest {
     private val service = AllocationFactorService()
 
     private fun settings(factorEnabled: Boolean = true, vacation: Int = 30, sick: Int = 15) =
-        InstitutionAllocationSettingsResponse(true, factorEnabled, vacation, sick, 30)
+        InstitutionAllocationSettingsResponse(true, factorEnabled, vacation, sick, 30, 30)
 
     @Test
     fun getFactorByYear_isWorkdaysDividedByWorkdaysMinusPlannedAbsence() {

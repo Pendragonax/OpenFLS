@@ -286,6 +286,7 @@ class InstitutionServiceDataJpaTest {
         assertThat(settings.plannedVacationDays).isEqualTo(30)
         assertThat(settings.plannedSickDays).isEqualTo(15)
         assertThat(settings.thresholdMinutes).isEqualTo(30)
+        assertThat(settings.coverageThresholdMinutes).isEqualTo(30)
     }
 
     @Test
@@ -300,7 +301,8 @@ class InstitutionServiceDataJpaTest {
         val result = institutionService.updateAllocationSettings(
             institution.id!!,
             InstitutionAllocationSettingsUpdateRequest(
-                enabled = false, factorEnabled = false, plannedVacationDays = 28, plannedSickDays = 10, thresholdMinutes = 45
+                enabled = false, factorEnabled = false, plannedVacationDays = 28, plannedSickDays = 10, thresholdMinutes = 45,
+                coverageThresholdMinutes = 20
             )
         )
 
@@ -313,6 +315,7 @@ class InstitutionServiceDataJpaTest {
         assertThat(saved.allocationPlannedVacationDays).isEqualTo(28)
         assertThat(saved.allocationPlannedSickDays).isEqualTo(10)
         assertThat(saved.allocationThresholdMinutes).isEqualTo(45)
+        assertThat(saved.allocationCoverageThresholdMinutes).isEqualTo(20)
     }
 
     @Test

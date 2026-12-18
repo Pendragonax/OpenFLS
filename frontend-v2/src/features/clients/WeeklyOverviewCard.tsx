@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/disclosure'
 import { formatDate, formatMinutes } from '@/lib/time'
 import type { ClientDashboard, WeeklyMinutes } from './api'
 import { Panel } from './OverviewCards'
@@ -5,23 +6,34 @@ import { isoWeek, weekEnd, weeklyStats, weeklyTarget, type WeeklyTarget } from '
 
 const pct = (value: number, scale: number) => `${Math.min(100, (value / scale) * 100)}%`
 
-/** Wochenverlauf: dokumentierte Stunden der letzten abgeschlossenen Wochen gegen die Wochenvorgabe des laufenden Plans. */
-export function WeeklyOverviewCard({ dashboard }: { dashboard: ClientDashboard }) {
-  if (dashboard.servicesAccess === 'DENIED') return null
-  return <WeeklyOverviewPanel weeks={dashboard.weeklyMinutes} target={weeklyTarget(dashboard.currentAssistancePlan)} />
+/** Wochenverlauf im Hilfeplan-Panel des Klient:innen-Hubs (eingeklappt): dokumentierte Stunden der letzten Wochen gegen die Wochenvorgabe des laufenden Plans. */
+export function WeeklyOverviewDisclosure({ dashboard }: { dashboard: ClientDashboard }) {
+  if (dashboard.servicesAccess === 'DENIED' || dashboard.weeklyMinutes.length === 0) return null
+  return (
+    <Disclosure title={`Wochenverlauf anzeigen (letzte ${dashboard.weeklyMinutes.length} Wochen)`}>
+      <WeeklyChart weeks={dashboard.weeklyMinutes} target={weeklyTarget(dashboard.currentAssistancePlan)} />
+    </Disclosure>
+  )
 }
 
 /** Das Diagramm selbst, auch für den Bereichs-Hub (dort gegen die Summe der Wochenvorgaben aller laufenden Pläne). */
 export function WeeklyOverviewPanel({ weeks, target }: { weeks: WeeklyMinutes[]; target: WeeklyTarget | null }) {
   if (weeks.length === 0) return null
+  return (
+    <Panel title="Wochenverlauf" action={<span className="text-sm text-muted-foreground">letzte {weeks.length} Wochen</span>}>
+      <WeeklyChart weeks={weeks} target={target} />
+    </Panel>
+  )
+}
+
+function WeeklyChart({ weeks, target }: { weeks: WeeklyMinutes[]; target: WeeklyTarget | null }) {
   const { average, scale, step } = weeklyStats(weeks, target)
   const ticks = Array.from({ length: Math.round(scale / step) + 1 }, (_, i) => i * step)
   const targetText = target === null ? null : target.from === target.till ? formatMinutes(target.till) : `${formatMinutes(target.from).replace(' h', '')}–${formatMinutes(target.till)}`
   const summary = weeks.map((w) => `KW ${isoWeek(w.weekStart)}: ${formatMinutes(w.minutes)}`).join(', ')
 
   return (
-    <Panel title="Wochenverlauf" action={<span className="text-sm text-muted-foreground">letzte {weeks.length} Wochen</span>}>
-      <div className="space-y-3">
+    <div className="space-y-3">
         <div>
           <p className="text-sm text-muted-foreground">Durchschnitt pro Woche</p>
           <p className="text-xl font-semibold tabular-nums">
@@ -90,7 +102,6 @@ export function WeeklyOverviewPanel({ weeks, target }: { weeks: WeeklyMinutes[];
             ))}
           </div>
         </div>
-      </div>
-    </Panel>
+    </div>
   )
 }
