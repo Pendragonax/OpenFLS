@@ -2,6 +2,8 @@ package de.vinz.openfls.domains.allocations
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import de.vinz.openfls.common.web.PerformanceLoggingService
+import de.vinz.openfls.domains.allocations.dto.AllocationCoverageResponse
+import de.vinz.openfls.domains.allocations.dto.AllocationCoverageResult
 import de.vinz.openfls.domains.allocations.dto.AllocationDeleteResult
 import de.vinz.openfls.domains.allocations.dto.ClientAllocationResult
 import de.vinz.openfls.domains.allocations.dto.AllocationGranularity
@@ -13,6 +15,8 @@ import de.vinz.openfls.domains.allocations.dto.AllocationSetResponse
 import de.vinz.openfls.domains.allocations.dto.AllocationShareRequest
 import de.vinz.openfls.domains.allocations.dto.AllocationTimelineResult
 import de.vinz.openfls.domains.allocations.dto.EmployeeAllocationResult
+import de.vinz.openfls.domains.allocations.dto.EmployeeCoverageResult
+import de.vinz.openfls.domains.allocations.service.AllocationCoverageService
 import de.vinz.openfls.domains.allocations.service.AllocationEmployeeViewService
 import de.vinz.openfls.domains.allocations.service.AllocationEvaluationService
 import de.vinz.openfls.domains.allocations.service.AllocationService
@@ -51,6 +55,9 @@ class AllocationControllerWebMvcTest {
 
     @MockitoBean
     lateinit var employeeViewService: AllocationEmployeeViewService
+
+    @MockitoBean
+    lateinit var coverageService: AllocationCoverageService
 
     @MockitoBean
     lateinit var performanceLoggingService: PerformanceLoggingService
@@ -195,5 +202,50 @@ class AllocationControllerWebMvcTest {
 
         whenever(employeeViewService.getAllocationsByEmployeeId(7)).thenReturn(EmployeeAllocationResult.Success(emptyList()))
         mockMvc.get("/api/allocations/employee/7").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun coverage_success_returnsTheCoverageOfTheGivenWeek() {
+        whenever(coverageService.getCoverageByInstitutionId(1L, LocalDate.of(2026, 3, 11))).thenReturn(
+            AllocationCoverageResult.Success(AllocationCoverageResponse(1, LocalDate.of(2026, 3, 9), LocalDate.of(2026, 3, 15), 30, emptyList()))
+        )
+
+        mockMvc.get("/api/allocations/institution/1/coverage?week=2026-03-11").andExpect {
+            status { isOk() }
+            jsonPath("$.weekStart") { value("2026-03-09") }
+            jsonPath("$.thresholdMinutes") { value(30) }
+        }
+    }
+
+    @Test
+    fun coverage_otherResults_mapToStatus() {
+        whenever(coverageService.getCoverageByInstitutionId(2L, null)).thenReturn(AllocationCoverageResult.InstitutionNotFound)
+        whenever(coverageService.getCoverageByInstitutionId(3L, null)).thenReturn(AllocationCoverageResult.Forbidden)
+        whenever(coverageService.getCoverageByInstitutionId(4L, null)).thenReturn(AllocationCoverageResult.Disabled)
+
+        mockMvc.get("/api/allocations/institution/2/coverage").andExpect { status { isNotFound() } }
+        mockMvc.get("/api/allocations/institution/3/coverage").andExpect { status { isForbidden() } }
+        mockMvc.get("/api/allocations/institution/4/coverage").andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("allocation.disabled") }
+        }
+    }
+
+    @Test
+    fun ownCoverage_isReturned() {
+        whenever(coverageService.getCoverageOfCurrentEmployee(isNull())).thenReturn(emptyList())
+
+        mockMvc.get("/api/allocations/me/coverage").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun employeeCoverage_mapsResultsToStatus() {
+        whenever(coverageService.getCoverageByEmployeeId(7L, null)).thenReturn(EmployeeCoverageResult.Success(emptyList()))
+        whenever(coverageService.getCoverageByEmployeeId(8L, null)).thenReturn(EmployeeCoverageResult.EmployeeNotFound)
+        whenever(coverageService.getCoverageByEmployeeId(9L, null)).thenReturn(EmployeeCoverageResult.Forbidden)
+
+        mockMvc.get("/api/allocations/employee/7/coverage").andExpect { status { isOk() } }
+        mockMvc.get("/api/allocations/employee/8/coverage").andExpect { status { isNotFound() } }
+        mockMvc.get("/api/allocations/employee/9/coverage").andExpect { status { isForbidden() } }
     }
 }

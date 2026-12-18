@@ -74,6 +74,8 @@ class ServiceController(
                 ServiceUpdateResult.CategoryNotFound -> badRequest("category not found")
                 ServiceUpdateResult.ClientArchived -> clientArchived()
                 ServiceUpdateResult.InvalidTimeRange -> invalidTimeRange()
+                ServiceUpdateResult.PlannedServiceLinked ->
+                    ResponseEntity.status(HttpStatus.CONFLICT).body("service belongs to a planned service; client and assistance plan cannot change")
             }
         } catch (ex: Exception) {
             ExceptionResponseService.getExceptionResponseEntity(ex, logger)

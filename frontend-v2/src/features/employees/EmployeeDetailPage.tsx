@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmployeeAllocationPanel } from '@/features/allocations/EmployeeAllocationPanel'
 import { Panel } from '@/features/clients/OverviewCards'
+import { PlannedCalendar } from '@/features/planned-services/PlannedCalendar'
 import { WeekPanel } from '@/features/hours/WeekPanel'
 import { useInstitutions } from '@/features/institutions/api'
 import { rights, RightIcons, RightsLegend } from '@/features/institutions/rights'
@@ -63,6 +64,7 @@ function Detail({ employee }: { employee: Employee }) {
         {isLeader && (
           <div className="min-w-0 space-y-6">
             {!employee.archived && <WeekPanel employeeId={employee.id} />}
+            {!employee.archived && <PlannedCalendar title="Planung" source={{ kind: 'employee', id: employee.id }} />}
             <Contingents employee={employee} />
             {!employee.archived && <EmployeeAllocationPanel employeeId={employee.id} />}
             {!employee.archived && <Utilisation employee={employee} />}
@@ -146,13 +148,13 @@ function Account({ employee, isAdmin }: { employee: Employee; isAdmin: boolean }
         ]}
       />
       {isAdmin && (
-        <div className="flex flex-col border-t p-2">
+        <div className="flex gap-2 border-t p-3 max-sm:[&>*]:flex-1">
           {canChangeRole && (
-            <Button type="button" variant="ghost" className="h-11 w-full" onClick={() => setConfirm(true)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirm(true)}>
               <KeyRound aria-hidden /> Passwort zurücksetzen
             </Button>
           )}
-          <Button asChild variant="ghost" className="h-11 w-full">
+          <Button asChild variant="outline" size="sm">
             <Link to="archive">
               <Archive aria-hidden /> Archiv
             </Link>

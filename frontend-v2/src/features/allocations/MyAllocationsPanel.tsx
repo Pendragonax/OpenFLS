@@ -2,32 +2,36 @@ import { EntityLink } from '@/components/entity-link'
 import { ErrorState } from '@/components/states'
 import { Panel, ToneTag } from '@/features/clients/OverviewCards'
 import { formatDate, formatMinutes } from '@/lib/time'
-import { useMyAllocations, type EmployeeAllocationInstitution } from './api'
+import { useMyAllocations, useMyCoverage, type EmployeeAllocationInstitution, type EmployeeCoveragePlan } from './api'
 import { runningFirst } from './model'
+import { CoverageLine } from './CoverageLine'
 import { EmployeeLoadMeter } from './EmployeeLoadMeter'
 
 /**
- * Start: „Meine Zuteilungen“. Je Bereich der Stand heute gegen das eigene Kontingent und die Hilfepläne, die zugeteilt sind, mit den Stunden pro Woche,
+ * „Meine Auslastung“: Zuteilung (geplant). Je Bereich der Stand heute gegen das eigene Kontingent und die Hilfepläne, die zugeteilt sind, mit den Stunden pro Woche,
  * die zu planen sind (mit Planungsfaktor „Zu planen“, sonst genehmigt übernommen). Ohne Zuteilung und Kontingent steht nichts da; keine Zeitreihe
  * (die sehen nur Leitung und Admins) und keine Bearbeitung.
  */
 export function MyAllocationsPanel() {
   const query = useMyAllocations()
+  // Die Wochenplanung ergänzt die Zeilen; fehlt sie (Laden, Fehler), bleibt das Panel wie es ist.
+  const coverage = useMyCoverage()
+  const coverageByPlanId = new Map<number, EmployeeCoveragePlan>(coverage.data?.flatMap((i) => i.plans).map((p) => [p.assistancePlanId, p]))
   if (query.isPending) return null
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />
   if (query.data.length === 0) return null
   return (
-    <Panel title="Meine Zuteilungen" flush>
+    <Panel title="Zuteilung (geplant)" flush>
       <ul className="divide-y">
         {query.data.map((institution) => (
-          <InstitutionAllocation key={institution.institutionId} institution={institution} />
+          <InstitutionAllocation key={institution.institutionId} institution={institution} coverageByPlanId={coverageByPlanId} />
         ))}
       </ul>
     </Panel>
   )
 }
 
-function InstitutionAllocation({ institution }: { institution: EmployeeAllocationInstitution }) {
+function InstitutionAllocation({ institution, coverageByPlanId }: { institution: EmployeeAllocationInstitution; coverageByPlanId: Map<number, EmployeeCoveragePlan> }) {
   const factor = institution.factor.applied
   // Laufende Hilfepläne oben, kommende darunter (innerhalb nach Klient:in, wie vom Backend geliefert).
   const plans = runningFirst(institution.plans)
@@ -60,6 +64,15 @@ function InstitutionAllocation({ institution }: { institution: EmployeeAllocatio
                 <span className="font-semibold">{formatMinutes(factor ? plan.plannedWeeklyMinutes : plan.approvedWeeklyMinutes)} pro Woche</span>
                 {factor && <span className="text-xs text-muted-foreground">{formatMinutes(plan.approvedWeeklyMinutes)} genehmigt</span>}
               </span>
+              {coverageByPlanId.get(plan.assistancePlanId) && (
+                <div className="w-full pt-1">
+                  <CoverageLine
+                    figures={coverageByPlanId.get(plan.assistancePlanId)!}
+                    name="Diese Woche"
+                    label={`Planung der Woche: ${plan.clientFirstname} ${plan.clientLastname}`}
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ul>

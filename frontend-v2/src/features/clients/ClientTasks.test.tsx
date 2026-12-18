@@ -90,8 +90,8 @@ describe('Aufgaben im Überblick (lesend)', () => {
   it('verlinkt Neu, Erledigen und Bearbeiten auf eigene Seiten, ohne Formular im Hub', async () => {
     open('/clients/1')
     expect(await screen.findByRole('link', { name: /Neue Aufgabe/ })).toHaveAttribute('href', '/clients/1/tasks/new?von=hub')
-    expect(screen.getByRole('link', { name: 'Erledigen' })).toHaveAttribute('href', '/clients/1/tasks/1/complete?von=hub')
-    expect(screen.getByRole('link', { name: 'Bearbeiten' })).toHaveAttribute('href', '/clients/1/tasks/1/edit?von=hub')
+    expect(screen.getByRole('link', { name: /^Erledigen/ })).toHaveAttribute('href', '/clients/1/tasks/1/complete?von=hub')
+    expect(screen.getByRole('link', { name: /^Bearbeiten/ })).toHaveAttribute('href', '/clients/1/tasks/1/edit?von=hub')
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Alle Aufgaben' })).toHaveAttribute('href', '/clients/1/tasks')
   })
@@ -101,7 +101,7 @@ describe('Aufgaben im Überblick (lesend)', () => {
     open('/clients/1')
     await screen.findByText('Antrag stellen')
     expect(screen.queryByRole('link', { name: /Neue Aufgabe/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Erledigen' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^Erledigen/ })).not.toBeInTheDocument()
   })
 })
 

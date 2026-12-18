@@ -12,4 +12,6 @@ sealed class ServiceUpdateResult {
     data object CategoryNotFound : ServiceUpdateResult()
     data object ClientArchived : ServiceUpdateResult()
     data object InvalidTimeRange : ServiceUpdateResult()
+    /** Klient:in oder Hilfeplan einer Leistung, die einen geplanten Termin übernommen hat, lassen sich nicht ändern. */
+    data object PlannedServiceLinked : ServiceUpdateResult()
 }

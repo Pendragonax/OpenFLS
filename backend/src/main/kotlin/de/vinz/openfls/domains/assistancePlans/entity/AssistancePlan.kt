@@ -59,4 +59,8 @@ class AssistancePlan(
         override fun hashCode(): Int {
                 return id.hashCode()
         }
+
+        /** Stundentypen des Plans: bei Planstunden die des Plans, bei Zielstunden die der Ziele (wie im Formular angeboten). */
+        fun containsHourType(hourTypeId: Long?): Boolean =
+                hourTypeId != null && (hours.any { it.hourType?.id == hourTypeId } || goals.any { goal -> goal.hours.any { it.hourType?.id == hourTypeId } })
 }

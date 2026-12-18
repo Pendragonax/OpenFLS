@@ -20,6 +20,7 @@ import { CrisisPlansRoutes } from './features/crisis-plans/CrisisPlansRoutes'
 import { HourCorridorsRoutes } from './features/hour-corridors/HourCorridorsRoutes'
 import { SettingsRoutes } from './features/settings/SettingsRoutes'
 import { ClientsRoutes } from './features/clients/ClientsRoutes'
+import { PlannedServicesRoutes } from './features/planned-services/PlannedServicesRoutes'
 import { ServicesRoutes } from './features/services/ServicesRoutes'
 import { HourTypesRoutes } from './features/hour-types/HourTypesRoutes'
 import { DesignPreviewPage } from './pages/DesignPreviewPage'
@@ -34,6 +35,7 @@ const pages: Record<string, ReactElement> = {
   '/institutions': <InstitutionsRoutes />,
   '/hour_corridors': <HourCorridorsRoutes />,
   '/services': <ServicesRoutes />,
+  '/planned-services': <PlannedServicesRoutes />,
   '/clients': <ClientsRoutes />,
   '/crisis-plans': <CrisisPlansRoutes />,
   '/employees': <EmployeesRoutes />,

@@ -18,6 +18,8 @@ beforeEach(() => {
     http.get('*/api/user', () => HttpResponse.json({ id: 7, firstName: 'Erika', lastName: 'Muster', access: { role: 3 }, permissions: [] })),
     http.get('*/api/institutions', () => HttpResponse.json([{ id: 1, name: 'Nord', email: '', phonenumber: '', permissions: [] }])),
     http.get('*/api/contingents/employee/:id', () => HttpResponse.json(contingents)),
+    http.get('*/api/allocations/me', () => HttpResponse.json([])),
+    http.get('*/api/allocations/me/coverage', () => HttpResponse.json([])),
     http.get('*/api/contingents/evaluations/institution/:institutionId/employee/:employeeId/:year', ({ params }) => {
       evaluationCalls.push(`${params.institutionId}/${params.employeeId}/${params.year}`)
       return HttpResponse.json({

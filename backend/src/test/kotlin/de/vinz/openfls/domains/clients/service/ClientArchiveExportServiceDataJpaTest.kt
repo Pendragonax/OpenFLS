@@ -120,6 +120,9 @@ class ClientArchiveExportServiceDataJpaTest {
     lateinit var accessService: AccessService
 
     @MockitoBean
+    lateinit var plannedServiceService: de.vinz.openfls.domains.plannedServices.service.PlannedServiceService
+
+    @MockitoBean
     lateinit var assistancePlanService: de.vinz.openfls.domains.assistancePlans.service.AssistancePlanService
 
     @MockitoBean

@@ -185,7 +185,7 @@ describe('Leistungen: Erfassen', () => {
 
   async function pickClient() {
     await userEvent.type(await screen.findByRole('combobox', { name: /Klient:in/ }), 'Klient')
-    await userEvent.click(await screen.findByRole('button', { name: 'Klient, Max' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Klient, Max' }))
   }
 
   it('bietet archivierte Klient:innen nicht an', async () => {

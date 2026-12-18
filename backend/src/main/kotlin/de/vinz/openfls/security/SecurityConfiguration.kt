@@ -118,6 +118,9 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.PUT, "/api/institutions/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/institutions/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/contingents/evaluations/employee/**").authenticated()
+                        // Eigene Kontingente und eigene Auslastung („Meine Auslastung“): die Controller erlauben nur sich selbst, Admin und die Leitung der Person.
+                        .requestMatchers(HttpMethod.GET, "/api/contingents/employee/*").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/contingents/evaluations/institution/*/employee/*/*").authenticated()
                         .requestMatchers("/api/absences/**").authenticated()
                         .requestMatchers("/api/contingents/**").hasAnyAuthority("ADMIN", "LEAD")
                         .requestMatchers(HttpMethod.POST, "/api/sponsors/**").hasAnyAuthority("ADMIN", "LEAD")

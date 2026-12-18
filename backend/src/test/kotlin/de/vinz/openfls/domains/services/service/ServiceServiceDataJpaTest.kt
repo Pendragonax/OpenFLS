@@ -42,6 +42,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.whenever
+import de.vinz.openfls.domains.plannedServices.service.PlannedServiceService
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.context.annotation.Import
@@ -114,6 +115,9 @@ class ServiceServiceDataJpaTest {
 
     @MockitoBean
     lateinit var permissionService: PermissionService
+
+    @MockitoBean
+    lateinit var plannedServiceService: PlannedServiceService
 
     private lateinit var institution: Institution
     private lateinit var client: Client
@@ -340,6 +344,38 @@ class ServiceServiceDataJpaTest {
 
         assertThat((result as ServiceDeleteResult.Success).response.id).isEqualTo(existing.id)
         assertThat(serviceRepository.findById(existing.id)).isEmpty
+    }
+
+    @Test
+    fun delete_releasesTheTakenOverPlannedService() {
+        val existing = existingService()
+
+        serviceService.delete(existing.id)
+
+        org.mockito.kotlin.verify(plannedServiceService).releaseByTakenOverServiceId(existing.id)
+    }
+
+    @Test
+    fun update_changingAssistancePlanOfLinkedService_returnsPlannedServiceLinked() {
+        val existing = existingService()
+        val otherPlan = assistancePlanRepository.save(AssistancePlan(client = client, institution = institution))
+        whenever(assistancePlanService.getEntityById(otherPlan.id)).thenReturn(otherPlan)
+        whenever(plannedServiceService.isTakenOverServiceId(existing.id)).thenReturn(true)
+
+        val result = serviceService.update(existing.id, updateRequest(existing.id).copy(assistancePlanId = otherPlan.id))
+
+        assertThat(result).isEqualTo(ServiceUpdateResult.PlannedServiceLinked)
+        assertThat(serviceRepository.findById(existing.id).get().assistancePlan?.id).isEqualTo(assistancePlan.id)
+    }
+
+    @Test
+    fun update_contentOfLinkedService_isAllowed() {
+        val existing = existingService()
+        whenever(plannedServiceService.isTakenOverServiceId(existing.id)).thenReturn(true)
+
+        val result = serviceService.update(existing.id, updateRequest(existing.id))
+
+        assertThat(result).isInstanceOf(ServiceUpdateResult.Success::class.java)
     }
 
     @Test

@@ -74,7 +74,11 @@ class Institution(
 
         /** Differenz zwischen Kontingent und Zuteilung in Wochenminuten, ab der sie als „übrig“ bzw. „überschritten“ gilt. */
         @Column(name = "allocation_threshold_minutes", nullable = false)
-        var allocationThresholdMinutes: Int = 30
+        var allocationThresholdMinutes: Int = 30,
+
+        /** Abweichung der Wochenplanung (Soll gegen Geleistet plus offen Geplant) in Wochenminuten, ab der sie als zu wenig bzw. zu viel gilt. */
+        @Column(name = "allocation_coverage_threshold_minutes", nullable = false)
+        var allocationCoverageThresholdMinutes: Int = 30
 ) {
         override fun equals(other: Any?): Boolean {
                 if (this === other) return true

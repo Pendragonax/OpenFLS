@@ -23,6 +23,7 @@ class GoalTimeEvaluationExportService(private val goalTimeEvaluationService: Goa
                 csv = GoalTimeEvaluationCsv.format(result.response, view, metric)
             )
             GoalTimeEvaluationResult.AssistancePlanNotFound -> GoalTimeEvaluationCsvResult.AssistancePlanNotFound
+            GoalTimeEvaluationResult.Forbidden -> GoalTimeEvaluationCsvResult.Forbidden
             GoalTimeEvaluationResult.NoGoalFoundForHourType -> GoalTimeEvaluationCsvResult.NoGoalFoundForHourType
         }
 }

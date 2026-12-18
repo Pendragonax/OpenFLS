@@ -42,13 +42,3 @@ export function buildFavoriteRows(clients: ClientFavorite[], plans: FavoritePlan
   sorted.sort((a, b) => phaseRank[a.plans[0].phase] - phaseRank[b.plans[0].phase] || byName(a, b))
   return { plans: sorted, clients: clients.filter((c) => !groups.has(c.clientId)).sort(byName) }
 }
-
-/** Schnellwahl: zuletzt dokumentierte zuerst, dann Favoriten; nur beschreibbare, nicht archivierte, höchstens `max`. */
-export function quickPickIds(recent: number[], favorites: number[], allowed: (id: number) => boolean, max = 5): number[] {
-  const out: number[] = []
-  for (const id of [...recent, ...favorites]) {
-    if (out.length >= max) break
-    if (!out.includes(id) && allowed(id)) out.push(id)
-  }
-  return out
-}

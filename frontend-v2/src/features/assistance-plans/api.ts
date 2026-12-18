@@ -53,27 +53,40 @@ export function usePlanDetail(id: number) {
   return useQuery({ queryKey: [...plansKey, 'detail', id], queryFn: () => apiFetch<PlanDetail>(`/api/assistance_plans/${id}/detail`), enabled: id > 0 })
 }
 
-/** Zeitauswertung je Monat (12 Werte, „Zeit-Doubles“: 1,30 = 1 h 30 min). */
-export interface TimeRow {
+export type HoursGranularity = 'WEEK' | 'MONTH' | 'QUARTER'
+
+/** Voller Zeitraum (ISO-Woche, Kalendermonat, Kalenderquartal), nicht auf den Plan gekürzt. */
+export interface HoursPeriodDto {
+  from: string
+  till: string
+}
+
+/** Werte je Zeitraum in ganzen Minuten, in der Reihenfolge von `periods`. */
+export interface HoursPeriodRow {
   title: string
-  executedHours: number[]
-  summedExecutedHours: number[]
-  approvedHours: number[]
-  summedApprovedHours: number[]
-  approvedHoursLeft: number[]
-  summedApprovedHoursLeft: number[]
+  executedMinutes: number[]
+  summedExecutedMinutes: number[]
+  approvedMinutes: number[]
+  summedApprovedMinutes: number[]
+  /** Genehmigt minus geleistet, negativ = überschritten. */
+  leftMinutes: number[]
+  summedLeftMinutes: number[]
 }
 
-export interface GoalTimes extends TimeRow {
+export interface GoalTimePeriods {
+  assistancePlanId: number
   hourMode: 'EXACT' | 'CORRIDOR'
-  goalTimeEvaluations: TimeRow[]
-  corridorAssistancePlanEvaluations: TimeRow[]
+  granularity: HoursGranularity
+  periods: HoursPeriodDto[]
+  /** Exakt: eine Zeile „Hilfeplan“; Korridor: Untergrenze, Obergrenze, Durchschnitt. */
+  plan: HoursPeriodRow[]
+  goals: HoursPeriodRow[]
 }
 
-export function useGoalTimes(planId: number, hourTypeId: number, year: number) {
+export function useGoalTimes(planId: number, hourTypeId: number, year: number, granularity: HoursGranularity) {
   return useQuery({
-    queryKey: [...plansKey, 'goal-times', planId, hourTypeId, year],
-    queryFn: () => apiFetch<GoalTimes>(`/api/goal_evaluation/${planId}/${hourTypeId}/${year}`),
+    queryKey: [...plansKey, 'goal-times', planId, hourTypeId, year, granularity],
+    queryFn: () => apiFetch<GoalTimePeriods>(`/api/goal_evaluation/${planId}/${hourTypeId}/${year}/periods?granularity=${granularity}`),
     enabled: planId > 0 && hourTypeId > 0,
   })
 }
@@ -90,8 +103,8 @@ export async function downloadServiceView(planId: number, type: ServiceViewType,
 export type HoursCsvMetric = 'EXECUTED' | 'APPROVED' | 'LEFT' | 'ALL'
 
 /** Lädt die Stundentabelle als CSV-Datei (das Backend erstellt sie). */
-export async function downloadHoursCsv(planId: number, hourTypeId: number, year: number, view: 'MONTH' | 'SUMMED', metric: HoursCsvMetric): Promise<void> {
-  const file = await apiDownload(`/api/goal_evaluation/${planId}/${hourTypeId}/${year}/csv?view=${view}&metric=${metric}`)
+export async function downloadHoursCsv(planId: number, hourTypeId: number, year: number, granularity: HoursGranularity, view: 'MONTH' | 'SUMMED', metric: HoursCsvMetric): Promise<void> {
+  const file = await apiDownload(`/api/goal_evaluation/${planId}/${hourTypeId}/${year}/periods/csv?granularity=${granularity}&view=${view}&metric=${metric}`)
   if (file) saveFile(file.fileName, file.blob)
 }
 

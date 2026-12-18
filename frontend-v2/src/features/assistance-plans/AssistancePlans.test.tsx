@@ -27,7 +27,16 @@ const detail = {
   goals: [{ id: 1, title: 'Kochen lernen', description: 'Selbstständig kochen', hours: [{ id: 2, weeklyMinutes: 60, hourType: { id: 7, title: 'Fachleistung' } }] }],
 }
 
-const timeRow = (title: string, executed: number[]) => ({ title, executedHours: executed, summedExecutedHours: executed, approvedHours: executed, summedApprovedHours: executed, approvedHoursLeft: executed, summedApprovedHoursLeft: executed })
+/** Minutenwerte; fehlende Zeiträume (bis `count`) sind 0. */
+const timeRow = (title: string, executed: number[], count = 12) => {
+  const v = Array.from({ length: count }, (_, i) => executed[i] ?? 0)
+  return { title, executedMinutes: v, summedExecutedMinutes: v, approvedMinutes: v, summedApprovedMinutes: v, leftMinutes: v, summedLeftMinutes: v }
+}
+const monthPeriods = Array.from({ length: 12 }, (_, i) => ({ from: `2026-${String(i + 1).padStart(2, '0')}-01`, till: `2026-${String(i + 1).padStart(2, '0')}-28` }))
+const periodsOf = (granularity: string) =>
+  granularity === 'QUARTER' ? [{ from: '2026-01-01', till: '2026-03-31' }, { from: '2026-04-01', till: '2026-06-30' }, { from: '2026-07-01', till: '2026-09-30' }, { from: '2026-10-01', till: '2026-12-31' }]
+  : granularity === 'WEEK' ? [{ from: '2025-12-29', till: '2026-01-04' }, { from: '2026-01-05', till: '2026-01-11' }]
+  : monthPeriods
 
 const scenario = (extra: Partial<NonNullable<PlanProjection['longTerm']>> = {}): NonNullable<PlanProjection['longTerm']> => ({
   paceWeeklyMinutes: 270, paceWeeks: 14, outlook: 'BELOW', differenceMinutes: -2460, projectedEndMinutes: 10740, ...extra,
@@ -74,12 +83,16 @@ beforeEach(() => {
     http.get('*/api/assistance_plans/client/:id/preview', () => HttpResponse.json(plans)),
     http.get('*/api/assistance_plans/:id/goal_activity', () => HttpResponse.json({ serviceTotal: 40, goals: [{ id: 1, serviceCount: 12, lastServiceDate: '2026-12-03', lastEvaluation: { date: '2026-11-20', daysSince: 17 } }] })),
     http.get('*/api/assistance_plans/:id/detail', () => HttpResponse.json(detail)),
-    http.get('*/api/goal_evaluation/:plan/:hourType/:year', () => HttpResponse.json({ ...timeRow('Hilfeplan', [1.3, 0, 2]), hourMode: 'EXACT', goalTimeEvaluations: [timeRow('Kochen lernen', [0.45, 0, 1])], corridorAssistancePlanEvaluations: [] })),
+    http.get('*/api/goal_evaluation/:plan/:hourType/:year/periods', ({ request }) => {
+      const granularity = new URL(request.url).searchParams.get('granularity') ?? 'MONTH'
+      const periods = periodsOf(granularity)
+      return HttpResponse.json({ assistancePlanId: 5, hourMode: 'EXACT', granularity, periods, plan: [timeRow('Hilfeplan', [90, 0, 120], periods.length)], goals: [timeRow('Kochen lernen', [45, 0, 60], periods.length)] })
+    }),
     http.get('*/api/assistance_plans/:id/service_view', ({ request }) => {
       viewRequests.push(new URL(request.url).search)
       return viewEmpty ? new HttpResponse(null, { status: 204 }) : new HttpResponse('1;AL;90;ErMu', { headers: { 'Content-Disposition': 'attachment; filename="hilfeplan_5_detail_2026-12.csv"' } })
     }),
-    http.get('*/api/goal_evaluation/:plan/:hourType/:year/csv', ({ request }) => {
+    http.get('*/api/goal_evaluation/:plan/:hourType/:year/periods/csv', ({ request }) => {
       hoursCsvRequests.push(new URL(request.url).search)
       return new HttpResponse('Kennzahl;Name', { headers: { 'Content-Disposition': 'attachment; filename="hilfeplan_5_stunden_2026_monat_geleistet.csv"' } })
     }),
@@ -218,11 +231,11 @@ describe('Hilfeplan-Seite', () => {
       await u.click(screen.getByRole('tab', { name: 'Aufsummiert' }))
       await u.click(screen.getByRole('button', { name: 'Stunden: CSV herunterladen' }))
       await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
-      expect(hoursCsvRequests).toEqual(['?view=SUMMED&metric=LEFT'])
+      expect(hoursCsvRequests).toEqual(['?granularity=MONTH&view=SUMMED&metric=LEFT'])
       expect(vi.mocked(saveFile).mock.calls[0][0]).toBe('hilfeplan_5_stunden_2026_monat_geleistet.csv')
     })
 
-    it('schaltet in der Adresse zwischen Pro Monat und Aufsummiert um (ohne Summenspalte) und blättert die Jahre im Planzeitraum', async () => {
+    it('schaltet in der Adresse zwischen Pro Zeitraum und Aufsummiert um (ohne Summenspalte) und blättert die Jahre im Planzeitraum', async () => {
       wide(true)
       const u = userEvent.setup()
       const router = openSub('hours')
@@ -238,8 +251,8 @@ describe('Hilfeplan-Seite', () => {
       wide(true)
       const u = userEvent.setup()
       server.use(
-        http.get('*/api/goal_evaluation/:plan/:hourType/:year', () =>
-          HttpResponse.json({ ...timeRow('x', [1, 1, 1]), hourMode: 'CORRIDOR', goalTimeEvaluations: [], corridorAssistancePlanEvaluations: [timeRow('Untergrenze', [10, 10, 10]), timeRow('Obergrenze', [20, 20, 20]), timeRow('Durchschnitt', [15, 15, 15])] }),
+        http.get('*/api/goal_evaluation/:plan/:hourType/:year/periods', () =>
+          HttpResponse.json({ assistancePlanId: 5, hourMode: 'CORRIDOR', granularity: 'MONTH', periods: monthPeriods, plan: [timeRow('Untergrenze', [600, 600, 600]), timeRow('Obergrenze', [1200, 1200, 1200]), timeRow('Durchschnitt', [900, 900, 900])], goals: [] }),
         ),
       )
       openSub('hours')
@@ -248,6 +261,26 @@ describe('Hilfeplan-Seite', () => {
       await u.click(screen.getByRole('tab', { name: 'Korridor' }))
       expect((await screen.findAllByRole('row', { name: /^Untergrenze/ })).length).toBeGreaterThan(0)
       expect(screen.getAllByRole('row', { name: /^Obergrenze/ }).length).toBeGreaterThan(0)
+    })
+
+    it('schaltet den Zeitraum in der Adresse um: Quartal als Spalten, Wochen als gedrehte Zeilen, CSV mit Raster', async () => {
+      wide(true)
+      const u = userEvent.setup()
+      const router = openSub('hours')
+      await screen.findByRole('row', { name: /^Hilfeplan/ })
+      await u.click(screen.getByRole('tab', { name: 'Quartal' }))
+      expect(router.state.location.search).toBe('?zeitraum=quartal')
+      expect(await screen.findByRole('columnheader', { name: 'Q4' })).toBeInTheDocument()
+      expect(screen.getAllByTestId('hours-bar')).toHaveLength(4)
+      await u.click(screen.getByRole('tab', { name: 'Woche' }))
+      expect(router.state.location.search).toBe('?zeitraum=woche')
+      expect(await screen.findByRole('row', { name: /^KW 2/ })).toHaveTextContent('05.–11.01.')
+      expect(within(screen.getByRole('row', { name: /^KW 1/ })).getAllByRole('cell')[1]).toHaveTextContent('1:30')
+      expect(screen.getByRole('img', { name: /Geleistete Stunden je Woche/ })).toBeInTheDocument()
+      await u.click(screen.getByRole('button', { name: 'Stunden: CSV herunterladen' }))
+      await waitFor(() => expect(hoursCsvRequests).toEqual(['?granularity=WEEK&view=MONTH&metric=EXECUTED']))
+      await u.click(screen.getByRole('tab', { name: 'Monat' }))
+      expect(router.state.location.search).toBe('')
     })
 
     it('zeigt mobil Monate als Zeilen mit einer Wertespalte und Auswahl für Gesamt oder Ziel', async () => {
@@ -291,7 +324,7 @@ describe('Hilfeplan-Seite', () => {
 
   it('lädt auf der Stundenseite keine Monatstabellen und auf der Exportseite keine Zeitauswertung', async () => {
     openSub('hours')
-    await screen.findByRole('tab', { name: 'Pro Monat' })
+    await screen.findByRole('tab', { name: 'Pro Zeitraum' })
     expect(viewRequests).toEqual([])
   })
 

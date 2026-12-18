@@ -27,16 +27,21 @@ export function ServiceFormPage() {
   const [params] = useSearchParams()
   const hubClientId = id === undefined ? clientFromHub(params) : null
   // Von Home (`?von=home`) führen Speichern und Abbrechen dorthin zurück, aus dem Hub zur Klient:in, sonst zur Liste.
-  const returnTo = id === undefined && params.get('von') === 'home' ? '/' : hubClientId ? `/clients/${hubClientId}` : listPath
+  // Aus dem Kalender (`?von=kalender`, `?kw=`) führt der Rückweg in dieselbe Woche zurück.
+  const fromCalendar = id === undefined && params.get('von') === 'kalender'
+  const calendarPath = `/planned-services${params.get('kw') ? `?kw=${params.get('kw')}` : ''}`
+  const returnTo = fromCalendar ? calendarPath : id === undefined && params.get('von') === 'home' ? '/' : hubClientId ? `/clients/${hubClientId}` : listPath
 
   const skeleton = <Skeleton className="h-96 w-full" />
   const hubClient = hubClientId ? clients.data?.find((c) => c.id === hubClientId) : undefined
   const trail: Crumb[] =
     id !== undefined
       ? [{ to: listPath, label: 'Leistungen' }, { to: `${listPath}/${id}`, label: service.data?.title || (service.data ? 'Ohne Titel' : undefined) }]
-      : hubClientId
-        ? clientTrail(hubClientId, hubClient && fullName(hubClient))
-        : [{ to: listPath, label: 'Leistungen' }]
+      : fromCalendar
+        ? [{ to: calendarPath, label: 'Kalender' }]
+        : hubClientId
+          ? clientTrail(hubClientId, hubClient && fullName(hubClient))
+          : [{ to: listPath, label: 'Leistungen' }]
 
   return (
     <div className={`${pageWidth.wide} space-y-6`}>

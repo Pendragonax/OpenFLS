@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { WeeklyOverviewPanel } from '@/features/clients/WeeklyOverviewCard'
 import { useInstitutionDashboard, useInstitutions, type Institution } from './api'
 import { pageWidth } from '@/lib/layout'
+import { AllocationCoveragePanel } from '@/features/allocations/AllocationCoveragePanel'
 import { AllocationEmployeesPanel, AllocationHubPanel } from '@/features/allocations/AllocationHubPanel'
 import { MasterDataPanel } from './InstitutionMasterDataPanel'
 import { AttentionPanel } from './InstitutionAttentionPanel'
@@ -89,6 +90,7 @@ function Hub({ institution }: { institution: Institution }) {
                 <div className="space-y-6">
                   <AttentionPanel dashboard={dashboard} />
                   <PlansPanel dashboard={dashboard} />
+                  <AllocationCoveragePanel institutionId={institution.id} />
                   <AllocationHubPanel institutionId={institution.id} />
                   <AllocationEmployeesPanel institutionId={institution.id} />
                   <UtilisationPanel dashboard={dashboard} />

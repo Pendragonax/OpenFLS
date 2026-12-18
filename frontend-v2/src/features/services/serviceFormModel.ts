@@ -19,7 +19,7 @@ export function defaultsFor(service: ServiceDetail | null, dateParam: string | n
       clientId: String(service.clientId),
       institutionId: String(service.institutionId),
       assistancePlanId: String(service.assistancePlanId),
-      hourTypeId: String(service.hourTypeId),
+      hourTypeId: service.hourTypeId ? String(service.hourTypeId) : '',
       goalIds: service.goals.map((g) => g.id),
       categoryIds: service.categorys.map((c) => c.id),
       title: service.title,

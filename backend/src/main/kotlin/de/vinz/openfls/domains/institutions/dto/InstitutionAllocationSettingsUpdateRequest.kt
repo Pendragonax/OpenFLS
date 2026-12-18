@@ -12,5 +12,8 @@ data class InstitutionAllocationSettingsUpdateRequest(
     val plannedSickDays: Int = 15,
     /** Wochenminuten. */
     @field:Min(0) @field:Max(6000)
-    val thresholdMinutes: Int = 30
+    val thresholdMinutes: Int = 30,
+    /** Wochenminuten. */
+    @field:Min(0) @field:Max(6000)
+    val coverageThresholdMinutes: Int = 30
 )

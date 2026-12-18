@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, CircleSlash, Lock, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, CircleSlash, List, Lock, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useCanCreatePlan } from '@/features/assistance-plans/api'
@@ -123,7 +123,7 @@ export function usePeriod(): [ProgressPeriod, (p: ProgressPeriod) => void] {
   return [period, set]
 }
 
-export function PlanCard({ dashboard }: { dashboard: ClientDashboard }) {
+export function PlanCard({ dashboard, extra }: { dashboard: ClientDashboard; extra?: ReactNode }) {
   const isWide = useIsMd()
   const canCreatePlan = useCanCreatePlan()
   const plan: PlanPreview | null = dashboard.currentAssistancePlan
@@ -158,6 +158,7 @@ export function PlanCard({ dashboard }: { dashboard: ClientDashboard }) {
       title="Hilfeplan"
       titleTo={`/assistance_plans/${plan.id}`}
       isWide={isWide}
+      extra={extra}
       link={{ to: allPlansPath, short: `Alle (${dashboard.assistancePlanCount})`, full: `Alle Hilfepläne (${dashboard.assistancePlanCount})` }}
     />
   )
@@ -167,7 +168,7 @@ export function PlanCard({ dashboard }: { dashboard: ClientDashboard }) {
  * Fortschritt eines Plans (Hub und Planseite): Zustandsmarke, Zeitraum-Umschalter, Stand, Balken, Konflikt-Hinweis, Eckzeile.
  * `link` ist ein optionaler Verweis, im Kopf (ab `md`, kurz) oder darunter (mobil, voll).
  */
-export function PlanProgressPanel({ plan, title, titleTo, isWide, link }: { plan: PlanPreview; title: string; /** Macht den Titel zum Link auf die Planseite (Hub). */ titleTo?: string; isWide: boolean; link?: { to: string; short: string; full: string } }) {
+export function PlanProgressPanel({ plan, title, titleTo, isWide, link, extra }: { plan: PlanPreview; /** Zusatz unter dem Fortschritt (Hub: eingeklappter Wochenverlauf). */ extra?: ReactNode; title: string; /** Macht den Titel zum Link auf die Planseite (Hub). */ titleTo?: string; isWide: boolean; link?: { to: string; short: string; full: string } }) {
   const [chosen, setPeriod] = usePeriod()
   // Die Jahressicht hat nur einen Wert, wenn der Plan im laufenden Kalenderjahr liegt.
   const canYear = overlapsThisYear(plan)
@@ -197,7 +198,7 @@ export function PlanProgressPanel({ plan, title, titleTo, isWide, link }: { plan
         <span className="flex flex-wrap items-center justify-end gap-x-2">
           <PhaseTag plan={plan} short />
           {isWide && link && (
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="outline" size="sm" className="bg-card">
               <Link to={link.to} aria-label={link.full}>
                 {link.short}
               </Link>
@@ -217,7 +218,7 @@ export function PlanProgressPanel({ plan, title, titleTo, isWide, link }: { plan
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPeriod(key)}
-                className={cn('-mb-px min-h-14 cursor-pointer border-b-2 px-3 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring', active ? 'border-primary bg-card' : 'border-transparent bg-muted hover:bg-secondary', key === 'year' && 'border-l')}
+                className={cn('-mb-px min-h-12 cursor-pointer border-b-2 px-3 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring', active ? 'border-primary bg-card' : 'border-transparent bg-muted hover:bg-secondary', key === 'year' && 'border-l')}
               >
                 <span className={cn('block text-sm font-semibold', !active && 'font-medium text-muted-foreground')}>{text}</span>
                 <span className="block text-xs text-muted-foreground tabular-nums">{key === 'plan' ? `${formatDate(plan.start)} – ${formatDate(plan.end)}` : `01.01. – 31.12.${year}`}</span>
@@ -227,29 +228,29 @@ export function PlanProgressPanel({ plan, title, titleTo, isWide, link }: { plan
         </div>
         )
       }
+      flush
     >
-      <div className="space-y-4">
-        <div className="space-y-2">
-          <div className="flex items-start justify-between gap-3">
+      <div className="space-y-2.5 px-4 py-3">
+        <div className="space-y-1.5">
+          <div className="flex items-end justify-between gap-x-4 gap-y-1">
             <div>
-              <p className="text-sm text-muted-foreground">{headline.label}</p>
-              <p className="text-xl font-semibold tabular-nums">{headline.value}</p>
+              <p className="text-xs text-muted-foreground">{headline.label}</p>
+              <p className={cn('flex items-center gap-1.5 text-lg leading-tight font-semibold tabular-nums', status.text)}>
+                {status.Icon && <status.Icon className="size-4" aria-hidden />}
+                {headline.value}
+                {status.label && <span className="sr-only"> ({status.label})</span>}
+              </p>
             </div>
-            {status.Icon && (
-              <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap', status.soft, status.text)}>
-                <status.Icon className="size-3.5" aria-hidden /> {status.label}
-              </span>
-            )}
+            <p className="text-right text-xs text-muted-foreground tabular-nums">
+              <span className="block">Geleistet {formatMinutes(progress.executed)}</span>
+              {!progress.corridor && <span className="block">Soll bis heute {formatMinutes(progress.approved)}</span>}
+            </p>
           </div>
           {progress.corridor ? (
             <CorridorMeter bare label={label} value={hoursOf(progress.executed)} min={hoursOf(progress.from)} max={hoursOf(progress.till)} status={progress.status} format={formatHoursAsMinutes} />
           ) : (
             <SollMeter bare label={label} value={hoursOf(progress.executed)} approved={hoursOf(progress.approved)} status={progress.status} format={formatHoursAsMinutes} />
           )}
-          <p className="flex flex-wrap justify-between gap-x-4 text-sm text-muted-foreground tabular-nums">
-            <span>Geleistet {formatMinutes(progress.executed)}</span>
-            {!progress.corridor && <span>Soll bis heute {formatMinutes(progress.approved)}</span>}
-          </p>
         </div>
 
         {plan.hasIllegalHours && (
@@ -261,14 +262,17 @@ export function PlanProgressPanel({ plan, title, titleTo, isWide, link }: { plan
           </p>
         )}
 
-        <p className="border-t pt-3 text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {plan.sponsorName} · {plan.institutionName} · {weekly}
         </p>
+        {extra}
       </div>
       {!isWide && link && (
-        <div className="-mx-4 -mb-4 mt-4 border-t p-2">
-          <Button asChild variant="ghost" className="h-11 w-full">
-            <Link to={link.to}>{link.full}</Link>
+        <div className="border-t p-3">
+          <Button asChild variant="outline" size="sm" className="max-sm:w-full">
+            <Link to={link.to}>
+              <List aria-hidden /> {link.full}
+            </Link>
           </Button>
         </div>
       )}
@@ -357,7 +361,7 @@ export function ServicesCard({ dashboard, ownId }: { dashboard: ClientDashboard;
       <span className="flex flex-wrap items-center justify-end gap-x-2">
         <LastServiceTag dashboard={dashboard} />
         {isWide && (
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="outline" size="sm" className="bg-card">
             <Link to={`/services?view=all&klient=${dashboard.clientId}`}>Alle Leistungen</Link>
           </Button>
         )}
@@ -376,9 +380,11 @@ export function ServicesCard({ dashboard, ownId }: { dashboard: ClientDashboard;
         <ServicesList items={dashboard.latestServices} ownId={ownId} />
       )}
       {dashboard.servicesAccess === 'GRANTED' && !empty && !isWide && (
-        <div className="border-t p-2">
-          <Button asChild variant="ghost" className="h-11 w-full">
-            <Link to={`/services?view=all&klient=${dashboard.clientId}`}>Alle Leistungen</Link>
+        <div className="border-t p-3">
+          <Button asChild variant="outline" size="sm" className="max-sm:w-full">
+            <Link to={`/services?view=all&klient=${dashboard.clientId}`}>
+              <List aria-hidden /> Alle Leistungen
+            </Link>
           </Button>
         </div>
       )}

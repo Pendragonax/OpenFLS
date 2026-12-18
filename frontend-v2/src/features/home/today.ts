@@ -12,7 +12,7 @@ export interface DueTask {
   days: number
 }
 
-const dayNumber = (date: string) => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000
+export const dayNumber = (date: string) => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000
 
 /** Offene Aufgaben, die überfällig sind oder in den nächsten `DUE_SOON_DAYS` Tagen fällig werden; früheste zuerst. */
 export function dueTasks(lists: { clientName: string; tasks: ClientTaskItem[] }[], today: string): DueTask[] {

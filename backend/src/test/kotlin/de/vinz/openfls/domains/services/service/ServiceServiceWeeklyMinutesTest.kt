@@ -16,7 +16,7 @@ class ServiceServiceWeeklyMinutesTest {
 
     private val serviceRepository: ServiceRepository = mock()
     private val serviceService = ServiceService(
-        serviceRepository, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock()
+        serviceRepository, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock()
     )
 
     // Donnerstag, 10.12.2026: laufende Woche beginnt Montag, 07.12.

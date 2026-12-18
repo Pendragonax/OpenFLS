@@ -8,4 +8,6 @@ export const pageWidth = {
   narrow: 'mx-auto max-w-3xl',
   list: 'mx-auto max-w-5xl',
   wide: 'mx-auto max-w-6xl',
+  /** Kalender: braucht die ganze Breite für sieben Tagesspalten. */
+  full: 'w-full',
 } as const

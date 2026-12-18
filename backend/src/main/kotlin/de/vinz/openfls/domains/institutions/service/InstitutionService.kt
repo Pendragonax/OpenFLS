@@ -133,6 +133,7 @@ class InstitutionService(
         institution.allocationPlannedVacationDays = request.plannedVacationDays
         institution.allocationPlannedSickDays = request.plannedSickDays
         institution.allocationThresholdMinutes = request.thresholdMinutes
+        institution.allocationCoverageThresholdMinutes = request.coverageThresholdMinutes
         return InstitutionAllocationSettingsUpdateResult.Success(toAllocationSettings(institutionRepository.save(institution)))
     }
 
@@ -141,7 +142,8 @@ class InstitutionService(
         factorEnabled = institution.allocationFactorEnabled,
         plannedVacationDays = institution.allocationPlannedVacationDays,
         plannedSickDays = institution.allocationPlannedSickDays,
-        thresholdMinutes = institution.allocationThresholdMinutes
+        thresholdMinutes = institution.allocationThresholdMinutes,
+        coverageThresholdMinutes = institution.allocationCoverageThresholdMinutes
     )
 
     @InternalEntityApi

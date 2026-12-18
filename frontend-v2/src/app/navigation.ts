@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CalendarClock,
   Building2,
   Clock,
   ClipboardList,
@@ -39,6 +40,7 @@ export const homePath = '/'
 export const navItems: NavItem[] = [
   { path: homePath, label: 'Start', icon: House, group: 'Arbeit', minRole: 'user', primary: true },
   { path: '/services', label: 'Leistungen', icon: ClipboardList, group: 'Arbeit', minRole: 'user', primary: true },
+  { path: '/planned-services', label: 'Kalender', icon: CalendarClock, group: 'Arbeit', minRole: 'user' },
   { path: '/clients', label: 'Klient:innen', icon: UserRound, group: 'Arbeit', minRole: 'user', primary: true },
   { path: '/crisis-plans', label: 'Krisenpläne', icon: ShieldAlert, group: 'Arbeit', minRole: 'user', primary: true, shortLabel: 'Krise' },
   { path: '/hour_reports', label: 'Stundenberichte', icon: BarChart3, group: 'Auswertung', minRole: 'user' },

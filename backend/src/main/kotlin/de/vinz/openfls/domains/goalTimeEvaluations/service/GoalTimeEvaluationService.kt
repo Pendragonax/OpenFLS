@@ -23,7 +23,8 @@ import kotlin.math.roundToInt
 @Transactional(readOnly = true)
 class GoalTimeEvaluationService(
         private val serviceService: ServiceService,
-        private val assistancePlanService: AssistancePlanService
+        private val assistancePlanService: AssistancePlanService,
+        private val access: GoalTimeEvaluationAccess
 ) {
 
     /**
@@ -41,6 +42,10 @@ class GoalTimeEvaluationService(
                                                   year: Int): GoalTimeEvaluationResult {
         val assistancePlan = assistancePlanService.getEntityById(assistancePlanId)
                 ?: return GoalTimeEvaluationResult.AssistancePlanNotFound
+
+        if (!access.canRead(assistancePlan)) {
+            return GoalTimeEvaluationResult.Forbidden
+        }
 
         if (assistancePlan.hourMode == AssistancePlanHourMode.CORRIDOR) {
             return GoalTimeEvaluationResult.Success(

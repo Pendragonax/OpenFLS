@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { errorMessage } from '@/api/errors'
 import { FormField } from '@/components/form-field'
 import { MissingList } from '@/components/missing-list'
-import { NativeSelect } from '@/components/ui/native-select'
+import { PersonPicker } from '@/components/person-picker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToneTag } from '@/features/clients/OverviewCards'
@@ -152,27 +152,20 @@ export function PlanCard({ plan, factor, people, draft, dirty, onOpen, onSelectS
 
           <div className="overflow-hidden rounded-md border">
           <div className="flex flex-wrap items-end gap-2 border-b bg-background p-3">
-            <label className="space-y-1.5 text-sm font-medium max-sm:w-full">
-              Person hinzufügen
-              <NativeSelect
+            <div className="space-y-1.5 text-sm font-medium max-sm:w-full">
+              <label htmlFor={`${prefix}-add`}>Person hinzufügen</label>
+              <PersonPicker
                 id={`${prefix}-add`}
-                value=""
+                variant="add"
+                options={addable.map((p) => ({ id: p.employeeId, name: nameOf(p) }))}
+                value={null}
                 disabled={addable.length === 0}
                 className="sm:w-56"
-                onChange={(e) => {
-                  const id = Number(e.target.value)
-                  if (!id) return
-                  setShares(addShare(draft.shares, id))
-                }}
-              >
-                <option value="">{addable.length === 0 ? 'Niemand mehr verfügbar' : 'Auswählen …'}</option>
-                {addable.map((p) => (
-                  <option key={p.employeeId} value={p.employeeId}>
-                    {nameOf(p)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
+                placeholder={addable.length === 0 ? 'Niemand mehr verfügbar' : 'Name suchen'}
+                noResults="Niemand gefunden."
+                onChange={(id) => id !== null && setShares(addShare(draft.shares, id))}
+              />
+            </div>
             <Button type="button" variant="outline" disabled={draft.shares.length < 2} onClick={() => setShares(draft.shares.map((s, i) => ({ ...s, percent: equalPercents(draft.shares.length)[i] })))}>
               Gleichmäßig verteilen
             </Button>

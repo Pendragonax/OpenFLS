@@ -9,8 +9,9 @@ import type { InstitutionDashboard } from '@/features/institutions/api'
 import type { ServiceListItem } from '@/features/services/api'
 import { toDateString } from '@/lib/time'
 import type { CalendarPeriod, ClientFavorite, FavoritePlan } from './api'
-import type { EmployeeAllocationInstitution } from '@/features/allocations/api'
-import { buildFavoriteRows, quickPickIds } from './favorites'
+import type { EmployeeAllocationInstitution, EmployeeCoverageInstitution } from '@/features/allocations/api'
+import { MyAllocationsPanel } from '@/features/allocations/MyAllocationsPanel'
+import { buildFavoriteRows } from './favorites'
 import { HomePage } from './HomePage'
 import { summarize } from './hours'
 import { dueTasks, dueText } from './today'
@@ -124,6 +125,7 @@ let tasks: Record<number, ClientTaskItem[]>
 let services: ServiceListItem[]
 let dashboards: Record<number, Partial<InstitutionDashboard>>
 let myAllocations: EmployeeAllocationInstitution[]
+let myCoverage: EmployeeCoverageInstitution[]
 
 beforeEach(() => {
   localStorage.clear()
@@ -135,14 +137,25 @@ beforeEach(() => {
   services = []
   dashboards = {}
   myAllocations = []
+  myCoverage = []
   server.use(
     http.get('*/api/user', () => HttpResponse.json({ id: 7, firstName: 'Erika', lastName: 'Muster', access: { role: 3 }, permissions })),
     http.get('*/api/contingents/evaluations/employee/7/:end', () => HttpResponse.json({ employeeId: 7, days: [], today: period(0, 0, 1), ...calendar })),
     http.get('*/api/allocations/me', () => HttpResponse.json(myAllocations)),
+    http.get('*/api/allocations/me/coverage', () => HttpResponse.json(myCoverage)),
     http.get('*/api/client_dashboards/favorites', () => HttpResponse.json(favorites)),
     http.get('*/api/assistance_plans/favorites/preview', () => HttpResponse.json(plans)),
     http.get('*/api/client_tasks/client/:id', ({ params }) => HttpResponse.json(tasks[Number(params.id)] ?? [])),
     http.get('*/api/services/employee/7/:from/:to', () => HttpResponse.json(services)),
+    http.get('*/api/planned_services/calendar/me/:date', () =>
+      HttpResponse.json({
+        weekStart: '', weekEnd: '', plannedServices: [],
+        services: services.map((s) => ({
+          id: s.id, start: s.start, end: s.end, title: s.title, clientId: s.client.id, clientName: `${s.client.lastName}, ${s.client.firstName}`, assistancePlanId: 20,
+          institutionId: s.institution.id, employeeId: s.employee.id, employeeName: `${s.employee.firstname} ${s.employee.lastname}`, plannedServiceId: null,
+        })),
+      }),
+    ),
     http.get('*/api/institution_dashboards/institution/:id', ({ params }) =>
       dashboards[Number(params.id)]
         ? HttpResponse.json({ attentionItems: [], documentationErrorCount: 0, ...dashboards[Number(params.id)] })
@@ -158,23 +171,21 @@ beforeEach(() => {
   )
 })
 
+const renderAllocations = () => renderRoute([{ path: '/', element: <MyAllocationsPanel /> }], '/')
 const renderHome = () => renderRoute([{ path: '/', element: <HomePage /> }, { path: '*', element: <p>Ziel</p> }], '/')
 
 describe('Home', () => {
-  it('begrüßt und bietet Leistung erfassen mit Schnellwahl (zuletzt + Favoriten, nur beschreibbar)', async () => {
-    localStorage.setItem('openfls.v2.recent-clients', JSON.stringify([6, 8, 5]))
+  it('bietet Leistung erfassen ohne Begrüßung und ohne Schnellwahl', async () => {
     renderHome()
-    expect(await screen.findByRole('heading', { name: 'Guten Tag, Erika' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Leistung erfassen$/ })).toHaveAttribute('href', '/services/new?von=home')
-    const picks = await screen.findByRole('list', { name: 'Erfassen für' })
-    // 6 ist archiviert, 8 liegt in einem Bereich ohne Schreibrecht.
-    expect(within(picks).getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual(['Leistung erfassen für Max Klient'])
+    expect(await screen.findByRole('link', { name: /Leistung erfassen$/ })).toHaveAttribute('href', '/services/new?von=home')
+    expect(screen.queryByRole('heading', { name: /Guten Tag/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Erfassen für')).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Leistung erfassen für Max Klient' })).toBeInTheDocument()
   })
 
-  it('zeigt ohne Schreibrecht weder Erfassen noch Schnellwahl', async () => {
+  it('zeigt ohne Schreibrecht kein Erfassen', async () => {
     permissions = [{ institutionId: 1, writeEntries: false, readEntries: true }]
     renderHome()
-    await screen.findByRole('heading', { name: 'Guten Tag, Erika' })
     await screen.findByRole('link', { name: 'Max Klient' })
     expect(screen.queryByRole('link', { name: /Leistung erfassen/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Leistungen von Max Klient' })).toBeInTheDocument()
@@ -182,7 +193,7 @@ describe('Home', () => {
 
   it('zeigt Meine Stunden mit Soll bis heute, Rückstand und Überschuss mit Text', async () => {
     renderHome()
-    const panel = (await screen.findByRole('heading', { name: 'Meine Stunden' })).closest('section')!
+    const panel = await screen.findByRole('region', { name: 'Meine Stunden' })
     expect(await within(panel).findByText('noch 7:00 h')).toBeInTheDocument()
     expect(within(panel).getByText('2:00 h über Soll')).toBeInTheDocument()
     expect(within(panel).getByText('Soll jeweils bis heute, Abwesenheiten abgezogen.')).toBeInTheDocument()
@@ -192,7 +203,7 @@ describe('Home', () => {
   it('zeigt ohne Kontingent nur geleistete Stunden', async () => {
     calendar = { thisWeek: period(90, 0, 1), thisMonth: period(300, 0, 1) }
     renderHome()
-    const panel = (await screen.findByRole('heading', { name: 'Meine Stunden' })).closest('section')!
+    const panel = await screen.findByRole('region', { name: 'Meine Stunden' })
     expect(await within(panel).findByText('Kein Kontingent hinterlegt.')).toBeInTheDocument()
     expect(within(panel).getByText('1:30 h')).toBeInTheDocument()
     expect(within(panel).queryByRole('progressbar')).not.toBeInTheDocument()
@@ -280,10 +291,13 @@ describe('Home: Aufgaben, Leistungen, Bereiche', () => {
     services = [service(1, `${inDays(0)}T09:00:00`)]
     renderHome()
     expect(await screen.findByText(/^Diese Woche · KW \d+$/)).toBeInTheDocument()
-    const entries = await screen.findAllByRole('link', { name: /Klient, Max/ })
-    expect(entries[0]).toHaveAttribute('href', '/services/1')
+    const entries = await screen.findAllByRole('button', { name: /Klient, Max/ })
     expect(entries[0]).toHaveTextContent('Titel')
     expect(entries[0]).not.toHaveTextContent('Inhalt')
+    await userEvent.click(entries[0])
+    expect(await screen.findByRole('menuitem', { name: 'Leistung ansehen' })).toHaveAttribute('href', '/services/1')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('link', { name: 'Kalender' })).toHaveAttribute('href', '/planned-services')
     expect(screen.getByRole('link', { name: 'Meine Leistungen' })).toHaveAttribute('href', '/services')
     await userEvent.click(screen.getByRole('button', { name: 'Vorherige Woche' }))
     expect(await screen.findByText(/^KW \d+ · /)).toBeInTheDocument()
@@ -335,7 +349,7 @@ describe('Home: Aufgaben, Leistungen, Bereiche', () => {
   })
 })
 
-describe('Home: Meine Zuteilungen', () => {
+describe('Meine Zuteilungen (Details unter „Meine Auslastung“)', () => {
   const mine = (factorApplied: boolean): EmployeeAllocationInstitution => ({
     institutionId: 1,
     institutionName: 'Nord',
@@ -350,35 +364,133 @@ describe('Home: Meine Zuteilungen', () => {
 
   it('zeigt je Bereich den Stand und die zu planenden Stunden je Hilfeplan (mit Faktor „zu planen“, daneben genehmigt)', async () => {
     myAllocations = [mine(true)]
-    renderHome()
-    const panel = (await screen.findByRole('heading', { name: 'Meine Zuteilungen' })).closest('section')!
+    renderAllocations()
+    const panel = (await screen.findByRole('heading', { name: 'Zuteilung (geplant)' })).closest('section')!
     expect(within(panel).getByText('13:00 h übrig')).toBeInTheDocument()
     const plans = within(panel).getByRole('list', { name: 'Meine Hilfepläne in Nord' })
     expect(within(plans).getByText('12:00 h pro Woche')).toBeInTheDocument()
     expect(within(plans).getByText('10:00 h genehmigt')).toBeInTheDocument()
-    expect(within(plans).getByRole('link', { name: 'Becker, Anna' })).toHaveAttribute('href', '/clients/1')
+    expect(await within(plans).findByRole('link', { name: 'Becker, Anna' })).toHaveAttribute('href', '/clients/1')
     expect(within(plans).getByRole('link', { name: /^Hilfeplan 01\.01\.2026/ })).toHaveAttribute('href', '/assistance_plans/5')
+  })
+
+  it('zeigt je Hilfeplan die Wochenplanung mit Status in Text und Balken, Termine ohne Uhrzeit als Hinweis', async () => {
+    myAllocations = [mine(false)]
+    myCoverage = [
+      {
+        institutionId: 1, institutionName: 'Nord', weekStart: '2026-03-09', weekEnd: '2026-03-15', thresholdMinutes: 30,
+        plans: [{ assistancePlanId: 5, clientId: 1, clientFirstname: 'Anna', clientLastname: 'Becker', start: '2026-01-01', end: '2099-12-31', percent: 60, targetMinutes: 360, doneMinutes: 120, openMinutes: 60, openWithoutTimeCount: 1, differenceMinutes: -180, status: 'UNDER' }],
+      },
+    ]
+    renderAllocations()
+    const panel = (await screen.findByRole('heading', { name: 'Zuteilung (geplant)' })).closest('section')!
+    expect(await within(panel).findByText('3:00 h zu wenig geplant')).toBeInTheDocument()
+    expect(within(panel).getByRole('progressbar', { name: 'Planung der Woche: Anna Becker' })).toHaveAttribute('aria-valuetext', expect.stringContaining('Soll 6:00 h'))
+    expect(within(panel).getByText(/1 Termin ohne Uhrzeit, nicht mitgezählt/)).toBeInTheDocument()
+  })
+
+  it('bleibt ohne Wochenplanung (Fehler) bei den Zuteilungen', async () => {
+    myAllocations = [mine(false)]
+    server.use(http.get('*/api/allocations/me/coverage', () => new HttpResponse('x', { status: 500 })))
+    renderAllocations()
+    const panel = (await screen.findByRole('heading', { name: 'Zuteilung (geplant)' })).closest('section')!
+    expect(within(panel).getByText('10:00 h pro Woche')).toBeInTheDocument()
+    expect(within(panel).queryByText(/zu (wenig|viel) geplant/)).not.toBeInTheDocument()
   })
 
   it('sortiert laufende Hilfepläne nach oben und kommende darunter', async () => {
     const base = mine(false)
     myAllocations = [{ ...base, plans: [{ ...base.plans[0], assistancePlanId: 6, clientLastname: 'Anders', phase: 'UPCOMING' }, base.plans[0]] }]
-    renderHome()
+    renderAllocations()
     const plans = await screen.findByRole('list', { name: 'Meine Hilfepläne in Nord' })
     expect(within(plans).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Becker'), expect.stringContaining('Anders')])
   })
 
   it('zeigt ohne Faktor die genehmigten Stunden und bleibt ohne Zuteilung leer', async () => {
     myAllocations = [mine(false)]
-    renderHome()
-    const panel = (await screen.findByRole('heading', { name: 'Meine Zuteilungen' })).closest('section')!
+    renderAllocations()
+    const panel = (await screen.findByRole('heading', { name: 'Zuteilung (geplant)' })).closest('section')!
     expect(within(panel).getByText('10:00 h pro Woche')).toBeInTheDocument()
   })
 
   it('lässt das Panel ohne Zuteilung und Kontingent weg', async () => {
+    renderAllocations()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Zuteilung (geplant)' })).not.toBeInTheDocument())
+  })
+})
+
+
+describe('Planung diese Woche (Start)', () => {
+  const alloc = (over: Partial<EmployeeAllocationInstitution> = {}): EmployeeAllocationInstitution => ({
+    institutionId: 1,
+    institutionName: 'Nord',
+    factor: { applied: false, year: 2026, factor: 1, workdays: 253, plannedAbsenceDays: 0 },
+    contingentWeeklyMinutes: 1500,
+    allocatedApprovedWeeklyMinutes: 600,
+    allocatedPlannedWeeklyMinutes: 600,
+    differenceWeeklyMinutes: 900,
+    status: 'FREE',
+    plans: [
+      { assistancePlanId: 5, clientId: 1, clientFirstname: 'Anna', clientLastname: 'Becker', start: '2026-01-01', end: '2099-12-31', phase: 'ACTIVE', percent: 60, validFrom: '2026-01-01', approvedWeeklyMinutes: 360, plannedWeeklyMinutes: 360 },
+      { assistancePlanId: 6, clientId: 2, clientFirstname: 'Carl', clientLastname: 'Arndt', start: '2026-01-01', end: '2099-12-31', phase: 'ACTIVE', percent: 100, validFrom: '2026-01-01', approvedWeeklyMinutes: 240, plannedWeeklyMinutes: 240 },
+      { assistancePlanId: 7, clientId: 3, clientFirstname: 'Dora', clientLastname: 'Zorn', start: '2099-01-01', end: '2099-12-31', phase: 'UPCOMING', percent: 100, validFrom: '2099-01-01', approvedWeeklyMinutes: 60, plannedWeeklyMinutes: 60 },
+    ],
+    ...over,
+  })
+  const coverage = (id: number, clientId: number, first: string, last: string, status: 'OK' | 'UNDER' | 'OVER', done: number, open: number, target: number) => ({
+    assistancePlanId: id, clientId, clientFirstname: first, clientLastname: last, start: '2026-01-01', end: '2099-12-31', percent: 100,
+    targetMinutes: target, doneMinutes: done, openMinutes: open, openWithoutTimeCount: 0, differenceMinutes: done + open - target, status,
+  })
+
+  it('zeigt je Hilfeplan eine Zeile, Abweichungen mit Balken zuerst, passende ruhig, kommende zuletzt; Zeilen führen zur Klient:in', async () => {
+    myAllocations = [alloc()]
+    myCoverage = [
+      {
+        institutionId: 1, institutionName: 'Nord', weekStart: '2026-03-09', weekEnd: '2026-03-15', thresholdMinutes: 30,
+        plans: [coverage(6, 2, 'Carl', 'Arndt', 'OK', 120, 120, 240), coverage(5, 1, 'Anna', 'Becker', 'UNDER', 60, 0, 360)],
+      },
+    ]
     renderHome()
-    await screen.findByRole('heading', { name: 'Guten Tag, Erika' })
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Meine Zuteilungen' })).not.toBeInTheDocument())
+    const list = await screen.findByRole('list', { name: 'Planung je Hilfeplan' })
+    const rows = await waitFor(() => {
+      const r = within(list).getAllByRole('listitem')
+      expect(r[0]).toHaveTextContent('5:00 h zu wenig geplant')
+      return r
+    })
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toHaveTextContent('Becker, Anna')
+    expect(within(rows[0]).getByRole('progressbar', { name: 'Planung der Woche: Anna Becker' })).toBeInTheDocument()
+    expect(within(rows[0]).getByRole('link')).toHaveAttribute('href', '/clients/1')
+    expect(rows[1]).toHaveTextContent('Arndt, Carl')
+    expect(rows[1]).toHaveTextContent('Passt')
+    expect(rows[1]).toHaveTextContent('Geleistet 2:00 h, geplant 2:00 h, Soll 4:00 h')
+    expect(rows[1]).toHaveTextContent('4:00 / 4:00 h')
+    expect(within(rows[1]).queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(rows[2]).toHaveTextContent('Zorn, Dora')
+    expect(rows[2]).toHaveTextContent('Geplant')
+    expect(rows[2]).toHaveTextContent('ab 01.01.2099')
+  })
+
+  it('zeigt Kontingent gegen Zuteilung in einer Zeile mit Link zu den Details, Überschreitung mit Text', async () => {
+    myAllocations = [alloc({ status: 'OVER', differenceWeeklyMinutes: -240 })]
+    renderHome()
+    const line = await screen.findByRole('list', { name: 'Kontingent gegen Zuteilung' })
+    expect(line).toHaveTextContent('Kontingent 25:00 h · zugeteilt 10:00 h · 4:00 h zu viel')
+    expect(screen.getByRole('link', { name: 'Auslastung' })).toHaveAttribute('href', '/utilisation')
+  })
+
+  it('nennt bei mehreren Bereichen den Bereich und bleibt ohne Zuteilung leer', async () => {
+    myAllocations = [alloc(), alloc({ institutionId: 2, institutionName: 'Süd', plans: [] })]
+    renderHome()
+    const line = await screen.findByRole('list', { name: 'Kontingent gegen Zuteilung' })
+    expect(line).toHaveTextContent('Nord: Kontingent')
+    expect(line).toHaveTextContent('Süd: Kontingent')
+  })
+
+  it('zeigt ohne Zuteilung kein Panel', async () => {
+    renderHome()
+    await screen.findByRole('heading', { name: 'Favoriten' })
+    expect(screen.queryByRole('heading', { name: 'Planung diese Woche' })).not.toBeInTheDocument()
   })
 })
 
@@ -409,11 +521,6 @@ describe('Home-Bausteine', () => {
       [1, 7],
     ])
     expect([-3, -1, 0, 1, 4].map(dueText)).toEqual(['seit 3 Tagen überfällig', 'seit gestern überfällig', 'heute fällig', 'morgen fällig', 'in 4 Tagen fällig'])
-  })
-
-  it('wählt Schnellwahl ohne Doppelte und begrenzt', () => {
-    expect(quickPickIds([3, 1], [1, 2, 4, 5, 6], () => true)).toEqual([3, 1, 2, 4, 5])
-    expect(quickPickIds([3], [2], (id) => id !== 3)).toEqual([2])
   })
 
   it('bewertet Stunden: ab 100 % erfüllt, ab Warnschwelle knapp, sonst Rückstand', () => {

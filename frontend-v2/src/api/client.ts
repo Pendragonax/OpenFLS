@@ -57,12 +57,13 @@ export async function apiDownload(path: string): Promise<{ fileName: string; blo
 }
 
 /** Liest Fehlerkoerper: JSON `{code, message}` oder Klartext (aktuelles Backend). */
-async function readErrorBody(response: Response): Promise<{ code?: string; detail?: string }> {
+async function readErrorBody(response: Response): Promise<{ code?: string; detail?: string; data?: Record<string, unknown> }> {
   const text = (await response.text().catch(() => '')).trim()
   if (!text) return {}
   try {
     const json = JSON.parse(text) as { code?: unknown; message?: unknown }
     return {
+      data: json !== null && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : undefined,
       code: typeof json.code === 'string' ? json.code : undefined,
       detail: typeof json.message === 'string' ? json.message : undefined,
     }

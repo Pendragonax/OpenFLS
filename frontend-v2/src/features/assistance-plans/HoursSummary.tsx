@@ -14,13 +14,13 @@ function Figure({ label, children, note }: { label: string; children: React.Reac
 
 /**
  * Kennzahlen des Hilfeplans für das Jahr: Geleistet, Genehmigt und Übrig (bei Korridor Untergrenze und Obergrenze). Pro Monat die
- * Jahressumme, aufsummiert der Stand im Dezember. Ein überschrittener Wert trägt Minus, Icon und Text, nie nur Farbe.
+ * Jahressumme, aufsummiert der Stand am Ende des Jahres. Ein überschrittener Wert trägt Minus, Icon und Text, nie nur Farbe.
  */
 export function HoursSummary({ model, mode }: { model: HoursModel; mode: HoursMode }) {
   const plan = model.plan[0]
   if (!plan) return null
   const executed = periodTotal(plan.executed, mode)
-  const title = mode === 'month' ? 'Summe im Jahr' : 'Stand im Dezember'
+  const title = mode === 'month' ? 'Summe im Jahr' : 'Stand am Ende des Jahres'
   if (model.corridor && model.plan.length >= 2) {
     return (
       <dl aria-label={title} className="grid grid-cols-3 gap-3" data-testid="hours-summary">

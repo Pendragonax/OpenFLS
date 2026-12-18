@@ -16,6 +16,8 @@ import de.vinz.openfls.domains.institutions.entity.Institution
 import de.vinz.openfls.domains.institutions.service.InstitutionService
 import de.vinz.openfls.domains.permissions.service.AccessService
 import de.vinz.openfls.domains.permissions.service.PermissionService
+import de.vinz.openfls.domains.plannedServices.service.PlannedServiceService
+import de.vinz.openfls.domains.services.dto.AssistancePlanEmployeeServiceMinutesDto
 import de.vinz.openfls.domains.services.dto.AssistancePlanServiceMinutesDto
 import de.vinz.openfls.domains.services.dto.ClientLatestServiceResponse
 import de.vinz.openfls.domains.services.dto.ClientGoalUsageDto
@@ -29,6 +31,7 @@ import de.vinz.openfls.domains.services.dto.InstitutionClientLastServiceDto
 import de.vinz.openfls.domains.services.dto.InstitutionEmployeeLastServiceDto
 import de.vinz.openfls.domains.services.dto.InstitutionLatestServiceResponse
 import de.vinz.openfls.domains.services.dto.ServiceCalendarDto
+import de.vinz.openfls.domains.services.dto.ServicePlanningCalendarDto
 import de.vinz.openfls.domains.services.dto.ServiceCreateRequest
 import de.vinz.openfls.domains.services.dto.ServiceCreateResult
 import de.vinz.openfls.domains.services.dto.ServiceDeleteResult
@@ -60,7 +63,8 @@ class ServiceService(
     private val goalService: GoalService,
     private val categoryTemplateService: CategoryTemplateService,
     private val accessService: AccessService,
-    private val permissionService: PermissionService
+    private val permissionService: PermissionService,
+    private val plannedServiceService: PlannedServiceService
 ) {
 
     private enum class MissingReference { CLIENT, ASSISTANCE_PLAN, HOUR_TYPE, INSTITUTION, GOAL, CATEGORY }
@@ -151,6 +155,12 @@ class ServiceService(
         if (request.start >= request.end) {
             return ServiceUpdateResult.InvalidTimeRange
         }
+        // Der Bezug zur geplanten Leistung bleibt bestehen: Klient:in und Hilfeplan einer übernommenen Leistung sind fest.
+        if ((request.clientId != existing.client?.id || request.assistancePlanId != existing.assistancePlan?.id) &&
+            plannedServiceService.isTakenOverServiceId(id)
+        ) {
+            return ServiceUpdateResult.PlannedServiceLinked
+        }
 
         existing.apply {
             start = request.start
@@ -185,10 +195,35 @@ class ServiceService(
         }
 
         val response = ServiceWithGoalsAndCategoriesResponse.from(existing)
+        plannedServiceService.releaseByTakenOverServiceId(id)
         serviceRepository.delete(existing)
 
         return ServiceDeleteResult.Success(response)
     }
+
+    /** Leistungen einer Person im Zeitraum [from, until) für den Planungskalender; sichtbar nach der üblichen Regel (Admin, eigene, lesbare Bereiche). */
+    @Transactional(readOnly = true)
+    fun getPlanningCalendarServicesByEmployeeId(
+        employeeId: Long, viewerId: Long, readableInstitutionIds: List<Long>, isAdmin: Boolean, from: LocalDateTime, until: LocalDateTime
+    ): List<ServicePlanningCalendarDto> = serviceRepository.findPlanningCalendarByEmployeeId(
+        employeeId, viewerId, readableInstitutionIds.ifEmpty { listOf(-1L) }, isAdmin, from, until
+    )
+
+    @Transactional(readOnly = true)
+    fun getPlanningCalendarServicesByClientId(
+        clientId: Long, viewerId: Long, readableInstitutionIds: List<Long>, isAdmin: Boolean, from: LocalDateTime, until: LocalDateTime
+    ): List<ServicePlanningCalendarDto> = serviceRepository.findPlanningCalendarByClientId(
+        clientId, viewerId, readableInstitutionIds.ifEmpty { listOf(-1L) }, isAdmin, from, until
+    )
+
+    @Transactional(readOnly = true)
+    fun getPlanningCalendarServicesByInstitutionId(
+        institutionId: Long, from: LocalDateTime, until: LocalDateTime
+    ): List<ServicePlanningCalendarDto> = serviceRepository.findPlanningCalendarByInstitutionId(institutionId, from, until)
+
+    @InternalEntityApi
+    @Transactional(readOnly = true)
+    fun getEntityById(id: Long): Service? = serviceRepository.findByIdOrNull(id)
 
     @Transactional(readOnly = true)
     fun getById(id: Long): ServiceGetResult {
@@ -422,6 +457,17 @@ class ServiceService(
     fun getMinutesByAssistancePlanIdAndPeriod(assistancePlanId: Long, from: LocalDate, until: LocalDate): List<ClientServiceMinutesDto> {
         return serviceRepository.findMinutesByAssistancePlanIdAndStartBetween(
             assistancePlanId, from.atStartOfDay(), until.plusDays(1).atStartOfDay()
+        )
+    }
+
+    /** Erfasste Leistungen der Hilfepläne im Zeitraum [from] bis einschließlich [until], je Mitarbeiter:in (nur Dauer, nie Inhalte). */
+    @Transactional(readOnly = true)
+    fun getMinutesWithEmployeeByAssistancePlanIdsAndPeriod(
+        assistancePlanIds: List<Long>, from: LocalDate, until: LocalDate
+    ): List<AssistancePlanEmployeeServiceMinutesDto> {
+        if (assistancePlanIds.isEmpty()) return emptyList()
+        return serviceRepository.findMinutesWithEmployeeByAssistancePlanIdsAndStartBetween(
+            assistancePlanIds, from.atStartOfDay(), until.plusDays(1).atStartOfDay()
         )
     }
 

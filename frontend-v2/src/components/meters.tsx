@@ -149,3 +149,52 @@ export function CorridorMeter({ value, min, max, scale = max * 1.25, status, lab
     </div>
   )
 }
+
+type CoverageMeterProps = {
+  /** Geleistete Stunden der Woche. */
+  done: number
+  /** Noch offen Geplantes, direkt hinter dem Geleisteten (schraffiert). */
+  open: number
+  /** Soll der Woche, als Marke. */
+  target: number
+  status: MeterStatus
+  label: string
+  /** Eigene Darstellung der Stunden (z. B. `1:30 h` statt `1,5 h`). */
+  format?: (hours: number) => string
+  className?: string
+}
+
+/**
+ * Balken der Wochenplanung: Geleistetes voll, offen Geplantes schraffiert dahinter (Muster statt nur Farbe), Marke = Soll.
+ * Rein darstellend; Zahlen und Status stehen im umgebenden Layout.
+ */
+export function CoverageMeter({ done, open, target, status, label, format = formatHours, className }: CoverageMeterProps) {
+  const s = meterStatus[status]
+  const scale = Math.max(target, done + open) * 1.25 || 1
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={scale}
+      aria-valuenow={done + open}
+      aria-valuetext={`Geleistet ${format(done)}, geplant ${format(open)}, Soll ${format(target)}${s.label ? `, ${s.label}` : ''}`}
+      className={cn('relative h-2.5 rounded-full bg-secondary', className)}
+    >
+      <div className="absolute inset-0 flex overflow-hidden rounded-full">
+        <div data-testid="coverage-done" className={cn('h-full shrink-0', s.bar)} style={{ width: `${pct(done, scale)}%` }} />
+        <div
+          data-testid="coverage-open"
+          className={cn('h-full shrink-0 bg-[repeating-linear-gradient(135deg,var(--card)_0_2px,transparent_2px_5px)]', s.bar)}
+          style={{ width: `${pct(open, scale)}%` }}
+        />
+      </div>
+      <span
+        data-testid="soll-mark"
+        title={`Soll: ${format(target)}`}
+        className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
+        style={{ left: `${pct(target, scale)}%` }}
+      />
+    </div>
+  )
+}
