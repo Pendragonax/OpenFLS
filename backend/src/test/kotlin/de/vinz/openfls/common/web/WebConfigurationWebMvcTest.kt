@@ -75,4 +75,27 @@ class WebConfigurationWebMvcTest {
 
         assertThat(result.response.status).isEqualTo(404)
     }
+
+    @Test
+    fun get_hashedV2Asset_isCachedImmutable() {
+        val result = mockMvc.get("/v2/assets/app-abc123.js").andReturn()
+
+        assertThat(result.response.status).isEqualTo(200)
+        assertThat(result.response.getHeader("Cache-Control")).contains("max-age=31536000", "immutable")
+    }
+
+    @Test
+    fun get_serviceWorker_isRevalidatedEveryTime() {
+        val result = mockMvc.get("/v2/sw.js").andReturn()
+
+        assertThat(result.response.status).isEqualTo(200)
+        assertThat(result.response.getHeader("Cache-Control")).isEqualTo("no-cache")
+    }
+
+    @Test
+    fun get_indexHtml_isRevalidatedEveryTime() {
+        val result = mockMvc.get("/index.html").andReturn()
+
+        assertThat(result.response.getHeader("Cache-Control")).isEqualTo("no-cache")
+    }
 }

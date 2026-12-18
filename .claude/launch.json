@@ -22,6 +22,16 @@
       ],
       "port": 4300,
       "url": "http://localhost:4300"
+    },
+    {
+      "name": "frontend-v2-preview",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd frontend-v2 && API_TARGET=http://localhost:8082 npx vite preview --port 4301 --strictPort"
+      ],
+      "port": 4301,
+      "url": "http://localhost:4301"
     }
   ]
 }
